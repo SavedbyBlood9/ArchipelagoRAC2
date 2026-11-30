@@ -12,6 +12,8 @@ namespace rac2ap {
 class Runtime {
 public:
     Runtime(const openrac_api* api,openrac_mod* mod,Bridge& bridge);
+    // Show what locations give (show_rewards): off, the game's own words (Text_ById not taken).
+    bool show_rewards=true;
     ~Runtime();
     void fault(const std::string& reason);
     void install();
@@ -21,6 +23,31 @@ public:
     void item_give(int id);
     int item_equip(int id);
     void planet_unlock(int level);
+    bool planet_open(int planet)const;
+    uint32_t open_planets()const;
+    void vendor_refresh();
+    uint32_t vendor_planets_=0;
+    void reward_trigger(uint32_t moby);
+    void item_colors(int32_t id,uint32_t first,uint32_t second,uint32_t tint);
+    void hero_update();
+    // The texts of what a location gives (Text_ById): a vendor's slot, a giver's sale, a spaceship
+    // challenge's reward, named as its scouted item.
+    int32_t text(int32_t id);
+    int32_t (*text_)(int32_t)=nullptr;
+    int32_t (*text_game_)(int32_t)=nullptr;
+    int text_slot_=0,challenge_case_=-1;
+    unsigned arena_seen_=~0u; // the frame an arena's challenge menu was last on screen
+    const std::vector<int>* text_giving_=nullptr;
+    const char* text_of(int32_t id);
+    int32_t text_put(const std::string& text);
+    int32_t item_text_id(int item,int field)const;
+    bool location_open(int location)const;
+    std::string location_reward(int location);
+    struct Elevator{uint32_t moby=0,vars=0;int uid=-1;uint8_t state=0,a=0,b=0,nibble=0;int32_t x9c=0;};
+    bool elevator_of(uint32_t inventor,Elevator& e)const;
+    void elevator_put(const Elevator& e);
+    void (*hero_)(void)=nullptr;
+    void progression();
     void collection_progress();
     int platinum_count();
     void serialize(unsigned out);
@@ -37,7 +64,7 @@ private:
     openrac_mod* mod_;
     Bridge& bridge_;
     json data_,options_,identity_;
-    bool enabled_=false, fresh_=false, giving_=false, error_=false;
+    bool enabled_=false, fresh_=false, giving_=false, error_=false, new_game_seen_=false;
     unsigned loads_=~0u,frames_=0;
     int level_=-1;
     std::string last_status_;
@@ -50,6 +77,11 @@ private:
     int32_t (*equip_)(int32_t)=nullptr;
     void (*unlock_)(int32_t)=nullptr;
     void (*progress_)(void)=nullptr;
+    void (*trigger_)(uint32_t)=nullptr;
+    void (*colors_)(int32_t,uint32_t,uint32_t,uint32_t)=nullptr;
+    void (*upgrade_message_)(int32_t)=nullptr;     // help_show_message_for_id
+    void (*set_message_)(int32_t,int32_t)=nullptr;  // value_set_entry_by_index
+    void upgrade_message(int item);
     int32_t (*platinum_)(void)=nullptr;
     void (*serialize_)(uint32_t)=nullptr;
     void (*new_game_)(void)=nullptr;
@@ -61,7 +93,6 @@ private:
     unsigned death_id_=0;
     void (*vendor_)(int32_t)=nullptr;
     int32_t (*price_)(void)=nullptr;
-    bool vendor_ammo_=false;
     json scouts_;
     uint32_t address(const char* key) const;
     uint32_t memory_address(uint32_t primary) const;
@@ -72,6 +103,7 @@ private:
     void checkpoint();
     void status(const std::string& text);
     int count(int item) const;
+    void coords_hold(int level);
     void give(int item);
     void check(int location);
     void receive(const json& state);
@@ -79,7 +111,6 @@ private:
     void initialize();
     void apply_options();
     void publish();
-    void progression();
     void deaths(const json& state,const openrac_play_status& status);
     void view(uint32_t addr,uint8_t shown,int location=-1);
     void restore_views(std::size_t base);

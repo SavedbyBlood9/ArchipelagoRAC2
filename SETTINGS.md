@@ -6,8 +6,8 @@ USA v1.01 and PAL SCES_516.07 share the same YAML template. All 15 scalar game o
 |---|---|
 | death_link | Native death edge reporting, incoming deaths and saved incoming-event deduplication |
 | starting_weapons | Original four selection modes; native delivery through indexed starting-item history |
-| randomize_megacorp_vendor | Original pool plus visited-planet item checks, separate ammo mode and base weapon prices |
-| randomize_gadgetron_vendor | Original pool plus independent purchases and ammo mode |
+| randomize_megacorp_vendor | Original pool; a planet's checks are for sale at every planet's vendor once that planet is on the ship's map (its coordinates received, or you are on it), an open vendor at once; then ammo in the same list, and base weapon prices |
+| randomize_gadgetron_vendor | Original pool plus independent purchases, for sale once Barlow is on the ship's map; then ammo in the same list |
 | exclude_very_expensive_items | Original RYNO II/Zodiac placement rules |
 | skip_wupash_nebula | Native completion flag before travel |
 | enable_bolt_multiplier | Native kill reward callback temporarily enables the multiplier outside NG+ |
@@ -17,7 +17,7 @@ USA v1.01 and PAL SCES_516.07 share the same YAML template. All 15 scalar game o
 | nanotech_xp_multiplier | Original inverse scaling of health XP requirements (20..600%, default 100) |
 | weapon_xp_multiplier | Original inverse scaling of weapon XP requirements (30..600%, default 100) |
 | extra_spaceship_challenge_locations | Original nine optional checks and native mission-flag scanning |
-| extend_weapon_progression | Extended upgrade thresholds and native level-up calls; Walloper and Decoy XP handling |
+| extend_weapon_progression | Extended upgrade thresholds and native level-up calls with the game's upgrade message (RaC1 weapons' third versions their own text); red experience bars while a version has experience to reach (Item_Colors); Walloper and Decoy XP handling |
 | first_person_mode_glitch_in_logic | Original disabled/easy/medium/hard access rules; native extras menu available outside NG+ |
 
 Archipelago common options, including start_inventory_from_pool, accessibility, item links, excluded locations and starting hints, retain framework processing. Starting items are included in the native receipt stream. Launcher settings control only the bridge and experimental activation.

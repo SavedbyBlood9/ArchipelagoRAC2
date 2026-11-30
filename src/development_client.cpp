@@ -19,6 +19,7 @@ void load(openrac::Mod& mod) {
         throw openrac::Error("Set bridge_token from the ArchipelagoRAC2 client console and a valid bridge_port first");
     if(mod.setting<bool>("enable_gameplay")) {
         runtime=std::make_unique<rac2ap::Runtime>(&mod.api(),mod.handle(),bridge);
+        runtime->show_rewards=mod.setting<bool>("show_rewards");
         runtime->install();
     }
     bridge.start(port,token);
