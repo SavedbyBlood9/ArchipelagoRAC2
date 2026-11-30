@@ -57,6 +57,13 @@
       "description": "Requires the OpenRAC gameplay-query API 1.40 integration. Full campaigns remain experimental."
     },
     {
+      "key": "show_rewards",
+      "name": "Show what locations give",
+      "type": "bool",
+      "default": true,
+      "description": "The game names a location's scouted item where it names the item it sells or pays: the vendors' slots, the NPCs' sales and trades, the spaceship challenges, the first hoverbike races, the arenas, the Giant Clank pads, the Jamming Array, Dobbo's Facility Terminal and Notak's worker bots (another player's as \"Item (Player)\"). Off: the game's own words."
+    },
+    {
       "key": "bridge_port",
       "name": "Local client port",
       "type": "int",

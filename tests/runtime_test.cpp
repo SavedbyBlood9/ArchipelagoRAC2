@@ -33,7 +33,8 @@ static std::string metadata;
 static int coins_seen=-1,saved_dynamo=-1,travel=-1,grants=0;
 static int kill_flag=-1;
 static bool victory=false;
-void require(bool b){if(!b){std::cerr<<"native runtime assertion failed\n";std::exit(1);}}
+void require_at(bool b,int line){if(!b){std::cerr<<"native runtime assertion failed at line "<<line<<"\n";std::exit(1);}}
+#define require(b) require_at((b),__LINE__)
 uint32_t relocate(uint32_t a){return a;}
 void log_line(openrac_mod*,int,const char* text){std::cout<<text<<"\n";}
 void original_give(int32_t id){++grants;memory[0x1A7AF8+id]=1;}
@@ -44,8 +45,47 @@ int32_t original_platinum(){return 40;}
 void original_serialize(uint32_t){saved_dynamo=memory[0x1A7AF8+36];}
 void original_newgame(){}
 void original_giver(uint32_t){}
+static int trigger_saw=-1;
+void original_trigger(uint32_t){trigger_saw=memory[0x1A7BC8+2];}
 void original_kill(uint32_t,int32_t){kill_flag=memory[0x1A7A0A];}
-void original_level(int32_t){}
+void original_level(int32_t item){memory[0x139568+item]+=1;}
+static int heli_seen=-1;
+void original_hero(){heli_seen=memory[0x1A7AF8+2];}
+void original_colors(int32_t,uint32_t first,uint32_t second,uint32_t){
+    const uint32_t purple=0x60664088u;std::memcpy(memory.at(first),&purple,4);std::memcpy(memory.at(second),&purple,4);
+}
+static int message_item=-1,message_text=-1;
+void game_message(int32_t item){message_item=item;}
+void game_set_message(int32_t text,int32_t){message_text=text;}
+static std::string disc_version="ntsc";
+// The game's texts (Text_ById): a weapon record's name 0x1000 + its item ("Item<n>"), a seller's
+// prompt, the spaceship menus' reward line; the port's eight slots for a mod's texts.
+constexpr uint32_t kTextBase=0x2E0000,kTextSlots=0x2F0000;constexpr int kPrompt=0x27A0;
+static int text_ring=0;
+int32_t original_text(int32_t id){
+    uint8_t* raw=memory.data();
+    if(id>=0x7F10&&id<0x7F18)return static_cast<int32_t>(kTextSlots+(id-0x7F10)*96);
+    char text[96];
+    if(id>=0x1000&&id<0x1000+56)std::snprintf(text,sizeof text,"Item%d",id-0x1000);
+    else if(id==kPrompt)std::snprintf(text,sizeof text,"Buy the Item39 for %%d bolts?");
+    else if(id==0x3000)std::snprintf(text,sizeof text,"Win the Item38"); // an arena challenge's title
+    else if(id==0x2FE0||id==0xF04||id==0x2E76)std::snprintf(text,sizeof text,"Reward: %%d bolts");
+    else std::snprintf(text,sizeof text,"T%X",static_cast<unsigned>(id));
+    const uint32_t at=kTextBase+(text_ring++%16)*128;
+    std::snprintf(reinterpret_cast<char*>(raw+at),96,"%s",text);
+    return static_cast<int32_t>(at);
+}
+uint32_t relocate_level(int,uint32_t a){return a;}
+std::string text_at(int32_t at){return at>0?std::string(reinterpret_cast<const char*>(memory.data()+at)):"";}
+static std::string prompt_seen;
+void prompt_giver(uint32_t){prompt_seen=text_at(((int32_t(*)(int32_t))hooks.at("Text_ById"))(kPrompt));}
+void* function_named(const char* name){
+    const std::string n=name;
+    const char* message=disc_version=="pal"?"FUN_00288E20":disc_version=="ntsc2"?"FUN_00288F30":"func_00288508";
+    const char* set=disc_version=="pal"?"FUN_002B1588":disc_version=="ntsc2"?"FUN_002B1880":"func_002B0A18";
+    if(n=="func_00288FB8"||n=="func_002898E8"||n=="func_002899F8")return (void*)original_text;
+    return n==message?(void*)game_message:n==set?(void*)game_set_message:nullptr;
+}
 int32_t original_extras(){return 0;}
 int32_t original_price(){return memory[0x139568+22]*100;}
 void original_vendor(int32_t){
@@ -56,7 +96,13 @@ void original_vendor(int32_t){
     }
     std::memcpy(memory.at(root+0x740),&n,4);
 }
+// An OpenRAC without the reward trigger's hook point: asking for it fails the mod, as OpenRAC does.
+static bool trigger_missing=false,hook_refused=false;
+void* hook_entry(const char* name,const char*){
+    return trigger_missing&&std::string(name)=="Moby_ItemRewardTrigger_Update"?nullptr:(void*)hook_entry;
+}
 int hook(openrac_mod*,const char* name,const char*,void* fn,void** original){
+    if(trigger_missing&&std::string(name)=="Moby_ItemRewardTrigger_Update"){hook_refused=true;return OPENRAC_HOOK_UNKNOWN;}
     hooks[name]=fn;std::string n=name;
     if(n=="Item_Give")*original=(void*)original_give;
     else if(n=="Item_Equip")*original=(void*)original_equip;
@@ -69,7 +115,11 @@ int hook(openrac_mod*,const char* name,const char*,void* fn,void** original){
     else if(n=="Vendor_BuildList")*original=(void*)original_vendor;
     else if(n=="Vendor_Price")*original=(void*)original_price;
     else if(n=="Weapon_LevelUp")*original=(void*)original_level;
+    else if(n=="Item_Colors")*original=(void*)original_colors;
+    else if(n=="Hero_Update")*original=(void*)original_hero;
+    else if(n=="Text_ById")*original=(void*)original_text;
     else if(n=="Menu_Extras")*original=(void*)original_extras;
+    else if(n=="Moby_ItemRewardTrigger_Update")*original=(void*)original_trigger;
     else *original=(void*)original_giver;
     return 0;
 }
@@ -94,6 +144,18 @@ void npc_pickup(uint32_t){
     ((void(*)(uint32_t))hooks.at("Save_Serialize"))(0);
 }
 void clank_rescue(uint32_t){memory[0x1A7AF8+2]=1;memory[0x1A7AF8+3]=1;((void(*)(uint32_t))hooks["Save_Serialize"])(0);}
+// Barlow's inventor (UpdateBarlowItemVendor), as the game has it: at its first update the elevator up
+// when the Thermanator shows owned, else for sale; a purchase gives the Thermanator when it is not
+// owned, then raises the elevator all the same.
+constexpr uint32_t kMobys=0x2C0000,kInventor=kMobys+5*0x100,kElevator=kMobys+9*0x100,kElevatorVars=0x2D0000;
+static bool buy=false;
+int moby_slot(openrac_gaddr a){return a>=kMobys&&a<kMobys+0x10000?static_cast<int>((a-kMobys)/0x100):-1;}
+void inventor(uint32_t moby){
+    uint8_t* raw=memory.data();
+    auto raise=[&]{raw[kElevator+0x20]=2;int32_t z=0;std::memcpy(raw+kElevatorVars+0x9C,&z,4);};
+    if(raw[moby+0x20]==0){if(memory[0x1A7AF8+39]){raise();raw[moby+0x20]=3;}else raw[moby+0x20]=2;}
+    else if(raw[moby+0x20]==2&&buy){buy=false;if(!memory[0x1A7AF8+39])((void(*)(int32_t))hooks.at("Item_Give"))(39);raise();raw[moby+0x20]=3;}
+}
 void wrench_pickup(uint32_t){memory[0x139568+10]=0x4A;((void(*)(uint32_t))hooks["Save_Serialize"])(0);}
 int word(uint32_t addr){int32_t v;std::memcpy(&v,memory.at(addr),4);return v;}
 int half(uint32_t addr){uint16_t v;std::memcpy(&v,memory.at(addr),2);return v;}
@@ -105,6 +167,17 @@ int main(int argc,char** argv){
     api.game="rac2";api.version=pal_fixture?"pal":ntsc2_fixture?"ntsc2":"ntsc";
     api.relocate_data=relocate;api.log=log_line;api.hook=hook;api.on_frame=frame_callback;api.on_save_data=frame_callback;
     api.on_play_query=query_callback;api.save_data_get=save_get;api.save_data_set=save_set;api.play_travel=go;api.moby_list=mobys;
+    api.hook_entry=hook_entry;
+    disc_version=api.version;api.function=function_named;api.moby_slot_of=moby_slot;api.relocate_level_data=relocate_level;
+    {   // Without the reward trigger's hook point the mod loads, and does not ask for it.
+        trigger_missing=true;rac2ap::Bridge b;rac2ap::Runtime old(&api,nullptr,b);old.install();
+        require(!hook_refused&&!hooks.count("Moby_ItemRewardTrigger_Update"));
+        trigger_missing=false;hooks.clear();
+    }
+    {   // Show what locations give off: the game's own words, Text_ById not taken.
+        rac2ap::Bridge b;rac2ap::Runtime quiet(&api,nullptr,b);quiet.show_rewards=false;quiet.install();
+        require(!hooks.count("Text_ById"));hooks.clear();
+    }
     rac2ap::Bridge bridge;rac2ap::Runtime game(&api,nullptr,bridge);game.install();
     require(decision(OPENRAC_PLAY_QUERY_CHALLENGE_AVAILABLE,0,1)==0); // Unbound campaigns keep retail decisions.
     json identity={{"seed","seed"},{"team",0},{"slot",1}};
@@ -113,13 +186,19 @@ int main(int argc,char** argv){
                   {"enable_bolt_multiplier",1},{"no_kill_reward_degradation",1},{"no_revisit_reward_change",1},
                   {"free_challenge_selection",1},{"first_person_mode_glitch_in_logic",3},
                   {"randomize_megacorp_vendor",1},{"randomize_gadgetron_vendor",1},
-                  {"openrac",{{"active_locations",{10,12,13,14,32,33,31,86,143,180,300,301}}}}};
+                  {"openrac",{{"active_locations",{10,11,12,13,14,20,22,32,33,31,40,54,61,86,90,91,110,111,121,141,143,180,182,300,301}}}}};
     const bool default_options=argc>2&&std::string(argv[2])=="--default-options";
     if(default_options){options["free_challenge_selection"]=0;options["no_revisit_reward_change"]=0;}
     json state={{"connected",true},{"synced",true},{"identity",identity},{"options",options},
                 {"items",json::array({{{"item",10}},{{"item",304}},{{"item",301}},{{"item",302}},{{"item",303}},{{"item",401}}})}};
     openrac_play_status status{};status.size=sizeof status;status.level=24;status.phase=OPENRAC_PLAY_PLAYING;status.loads=1;
-    game.step(state,status);require(game.active());require(memory[0x1A7AF8+36]==1);require(bolts()==10000);
+    // Load Game runs Save_NewGame too: an unbound save loaded (not on Aranos) is refused, not bound.
+    memory[0x1A7360+3]=0x26;((void(*)())hooks.at("Save_NewGame"))();game.changed_save();
+    status.level=6;bool refused=false;try{game.step(state,status);}catch(const std::exception&){refused=true;}
+    require(refused&&!game.active());
+    // A new game whose clock buffer is already stamped: Save_NewGame, then Aranos, still binds.
+    ((void(*)())hooks.at("Save_NewGame"))();game.changed_save();
+    status.level=0;game.step(state,status);require(game.active());status.level=24;require(memory[0x1A7AF8+36]==1);require(bolts()==10000);
     if(default_options){
         require(decision(OPENRAC_PLAY_QUERY_CHALLENGE_AVAILABLE,0,1)==0);
         require(decision(OPENRAC_PLAY_QUERY_CHALLENGE_AVAILABLE,1,1)==1);
@@ -131,6 +210,20 @@ int main(int argc,char** argv){
     require(memory[0x1A7AF8+10]==1&&game.item_equip(10)==10);
     require(half(0x239BA0+22*0xE0+0x6C)==1333&&half(0x239BA0-0x310+4)==30);
     require(game.journal.cursor==6);game.step(state,status);require(bolts()==10000);
+    // The tutorial's Lancer and Gravity Bomb, not received: refused, and taken back if set directly.
+    game.item_give(30);require(memory[0x1A7AF8+30]==0);
+    memory[0x1A7AF8+42]=1;memory[0x1A73B8+4]=42;game.step(state,status);require(memory[0x1A7AF8+42]==0);
+    require(word(0x1A73B8+4)==0); // and out of the quick select
+    int32_t lancer=30;std::memcpy(memory.at(0x1A7398),&lancer,4);status.phase=OPENRAC_PLAY_LOADING;
+    game.step(state,status);require(word(0x1A7398)==10); // the wrench in hand, while loading too
+    status.phase=OPENRAC_PLAY_PLAYING;
+    // Oozla's store scene deletes itself when Maktar is on the map: on Oozla, location 11 not
+    // checked, Maktar's byte is off; checked, a received Maktar would be on it again.
+    // With the reward trigger's hook point the map stays the player's; only the trigger sees it off.
+    memory[0x1A7BC8+2]=1;status.level=1;game.step(state,status);require(memory[0x1A7BC8+2]==1);
+    trigger_saw=-1;((void(*)(uint32_t))hooks.at("Moby_ItemRewardTrigger_Update"))(0);
+    require(trigger_saw==0&&memory[0x1A7BC8+2]==1);
+    status.level=24;game.step(state,status);
     require(((int(*)())hooks["PlatinumBolts_CountTotal"])()==1);
     memory[0x1A7A28+4]=1;memory[0x1A7A28+5]=1;
     ((void(*)())hooks["Hero_UpdateCollectionProgress"])();require(coins_seen==1);
@@ -160,12 +253,153 @@ int main(int argc,char** argv){
     require(decision(OPENRAC_PLAY_QUERY_MENU_ACTION,1,0)==0&&travel==24);
 
     game.count_kill(0,0);require(kill_flag==1&&memory[0x1A7A0A]==0);
-    for(int i=0;i<32;++i)require(memory[0x1A8858+i]==100);
-    game.journal.visited.insert(1);memory[0x1A7AF8+22]=1;
-    game.vendor(0);require(word(0x21F240+0x740)==2);
+    for(int i=0;i<32;++i)require(memory[0x1A8678+i]==100); // the kill scale tables
+    for(int i=0;i<32;++i)require(memory[0x1A8858+i]==0);   // not APRac2's disc offset made RAM
+    {   // Barlow's elevator: up while the Thermanator is the player's, down while it is not, though the
+        // inventor's location was checked.
+        uint8_t* raw=memory.data();
+        int32_t vars=0x2D1000,slot=9,seven=7;std::memcpy(raw+kInventor+0x68,&vars,4);std::memcpy(raw+vars+0x124,&slot,4);
+        int32_t evars=kElevatorVars;std::memcpy(raw+kElevator+0x68,&evars,4);int16_t uid=101;std::memcpy(raw+kElevator+0xB2,&uid,2);
+        auto down=[&]{raw[kElevator+0x20]=1;std::memcpy(raw+kElevatorVars+0x9C,&seven,4);raw[kInventor+0x20]=0;};
+        auto is_down=[&]{int32_t x;std::memcpy(&x,raw+kElevatorVars+0x9C,4);return raw[kElevator+0x20]==1&&x==7;};
+        memory[0x1A7AF8+39]=0;down();
+        game.giver(inventor,kInventor,{39},false,10);require(is_down()&&raw[kInventor+0x20]==2); // for sale
+        buy=true;game.giver(inventor,kInventor,{39},false,10);
+        require(game.journal.checks.count(40)&&memory[0x1A7AF8+39]==0&&is_down()); // bought: still down
+        down();game.giver(inventor,kInventor,{39},false,10);require(raw[kInventor+0x20]==3&&is_down()); // a level start
+        memory[0x1A7AF8+39]=1;down();game.giver(inventor,kInventor,{39},false,10);require(raw[kElevator+0x20]==2); // received: up
+        game.journal.checks.erase(40);down();game.giver(inventor,kInventor,{39},false,10);
+        require(raw[kElevator+0x20]==2); // received, the location not checked: up too
+        memory[0x1A7AF8+39]=0;
+    }
+    {   // The texts of what a location gives, as its scouted item: another player's by the room's names,
+        // this game's in the game's words.
+        for(int item:{2,26,39}){memory[0x139568+item]=static_cast<uint8_t>(item);
+            int32_t name=0x1000+item;std::memcpy(memory.at(0x239BA0+item*0xE0+8),&name,4);}
+        state["scouts"]={{"301",{{"item",77},{"location",301},{"player",2},{"item_name","Hookshot"},{"player_name","Friend"}}},
+                         {"40",{{"item",77},{"location",40},{"player",2},{"item_name","Hookshot"},{"player_name","Friend"}}},
+                         {"54",{{"item",1},{"location",54},{"player",1}}}};
+        game.step(state,status); // the scouts taken
+        auto text=(int32_t(*)(int32_t))hooks.at("Text_ById");
+        // A giver's sale (Barlow's inventor): its prompt names the location's item.
+        game.giver(prompt_giver,0,{39});
+        require(prompt_seen=="Buy the Hookshot (Friend) for %d bolts?");
+        require(text_at(text(kPrompt))=="Buy the Item39 for %d bolts?"); // outside its update, the game's
+        // The vendor's row under the cursor, the Pulse Rifle's slot not bought: the location's item.
+        int32_t kept_planets[25];std::memcpy(kept_planets,memory.at(0x139948),sizeof kept_planets);
+        {int32_t planets[25];std::memcpy(planets,memory.at(0x139948),sizeof planets);int k=0;   // Oozla on the map
+         bool on=false;for(int p:planets)on=on||p==1;while(!on&&k<24&&planets[k]>0)++k;
+         if(!on){int32_t oozla=1;std::memcpy(memory.at(0x139948+k*4),&oozla,4);}}
+        game.vendor(0);int32_t five=5,zero=0,count,at=-1;
+        std::memcpy(memory.at(0x1A8BB0),&five,4);std::memcpy(&count,memory.at(0x21F240+0x740),4);
+        for(int32_t k=0;k<count;++k){int32_t row[2];std::memcpy(row,memory.at(0x21F240+0x140+k*24),8);if(row[0]==26&&row[1]==0)at=k;}
+        require(at>=0);std::memcpy(memory.at(0x21F240+0x80),&at,4);
+        require(text_at(text(0x1000+26))=="Hookshot (Friend)");
+        std::memcpy(memory.at(0x1A8BB0),&zero,4);
+        require(text_at(text(0x1000+26))=="Item26"); // off the vendor's screen, the game's
+        // A Feltzin challenge's reward line, after its title: this game's Heli-Pack, in the game's words.
+        status.level=5;game.step(state,status);
+        // Its second challenge (the menu's case 2: location 54), then its first (53: not active here).
+        static const struct{const char* v;int title,first,line;}menu[]={{"ntsc",0x2FD7,0x2FD8,0x2FE0},
+            {"pal",0xEFB,0xEFC,0xF04},{"ntsc2",0x2E6D,0x2E6E,0x2E76}};
+        for(const auto& m:menu)if(disc_version==m.v){
+            text(m.title);require(text_at(text(m.line))=="Reward: Item2");
+            text(m.first);require(text_at(text(m.line))=="Reward: %d bolts");}
+        // The Giant Clank pads and Maktar's portal: their notice, then the reward; the first race on
+        // Joba: its location's item before the bolts it pays.
+        state["scouts"]["90"]={{"item",1},{"location",90},{"player",1}};
+        for(int loc:{111,141,180,121,20})
+            state["scouts"][std::to_string(loc)]={{"item",77},{"location",loc},{"player",2},{"item_name","Hookshot"},{"player_name","Friend"}};
+        {int32_t name=0x1000+38;memory[0x139568+38]=38;std::memcpy(memory.at(0x239BA0+38*0xE0+8),&name,4);}
+        state["scouts"]["61"]={{"item",1},{"location",61},{"player",1}};
+        state["scouts"]["91"]={{"item",77},{"location",91},{"player",2},{"item_name","Hookshot"},{"player_name","Friend"}};
+        state["scouts"]["182"]={{"item",77},{"location",182},{"player",2},{"item_name","Hookshot"},{"player_name","Friend"}};
+        state["scouts"]["22"]={{"item",77},{"location",22},{"player",2},{"item_name","Hookshot"},{"player_name","Friend"}};
+        state["scouts"]["110"]={{"item",77},{"location",110},{"player",2},{"item_name","Hookshot"},{"player_name","Friend"}};
+        static const struct{const char* v;int dobbo,damosel,portal,race;uint32_t index;int terminal,bots;}ids[]={
+            {"ntsc",0x27C6,0x27ED,0x27B0,0x2F7D,0x1B0904,0x27D2,0x27CF},{"pal",0x1318,0x133F,0x1302,0xEA2,0x1B0934,0x1324,0x1321},
+            {"ntsc2",0x1318,0x133F,0x1302,0x2E13,0x1B08B4,0x1324,0x1321}};
+        auto hex=[](int id){char b[16];std::snprintf(b,sizeof b,"T%X",static_cast<unsigned>(id));return std::string(b);};
+        for(const auto& d:ids)if(disc_version==d.v){
+            status.level=9;game.step(state,status);require(text_at(text(d.dobbo))==hex(d.dobbo)+" - Reward: Item2");
+            require(text_at(text(d.terminal))==hex(d.terminal)+" - Reward: Hookshot (Friend)"); // the Facility Terminal
+            status.level=6;game.step(state,status);require(text_at(text(d.bots))==hex(d.bots)+" - Reward: Item2"); // Notak's worker bots
+            status.level=18;game.step(state,status);require(text_at(text(d.damosel))==hex(d.damosel)+" - Reward: Hookshot (Friend)");
+            status.level=2;game.step(state,status);require(text_at(text(d.portal))==hex(d.portal)+" - Reward: Hookshot (Friend)");
+            status.level=24;game.step(state,status);require(text_at(text(d.portal))==hex(d.portal)); // elsewhere, the game's
+            // The NPCs who sell or trade an item: their prompts with the location's item after them.
+            static const struct{const char* v;int shady,hypnotist,plumber,trader,footer;}npc[]={
+                {"ntsc",0x27BC,0x27DA,0x27D6,0x27D4,0x2F3F},{"pal",0x130E,0x132C,0x1328,0x1326,0xE64},
+                {"ntsc2",0x130E,0x132C,0x1328,0x1326,0x2DD5}};
+            for(const auto& n:npc)if(disc_version==n.v){
+                const std::string friend_item=" - Reward: Hookshot (Friend)";
+                status.level=11;game.step(state,status);require(text_at(text(n.shady))==hex(n.shady)+friend_item);
+                status.level=18;game.step(state,status);require(text_at(text(n.hypnotist))==hex(n.hypnotist)+friend_item);
+                status.level=14;game.step(state,status);require(text_at(text(n.plumber))==hex(n.plumber)+friend_item);
+                status.level=12;game.step(state,status);require(text_at(text(n.trader))==hex(n.trader)+friend_item);
+                // Maktar's arena menu on screen: the Electrolyzer challenge's title names its location's item.
+                status.level=2;game.step(state,status);require(text_at(text(0x3000))=="Win the Item38");
+                text(n.footer);require(text_at(text(0x3000))=="Win the Hookshot (Friend)");
+            }
+            status.level=11;game.step(state,status);int32_t first=0,second=1;
+            std::memcpy(memory.data()+d.index,&first,4);require(text_at(text(d.race))==hex(d.race)+" Hookshot (Friend) +");
+            std::memcpy(memory.data()+d.index,&second,4);require(text_at(text(d.race))==hex(d.race));
+        }
+        status.level=24;game.step(state,status);
+        state.erase("scouts");
+        std::memcpy(memory.at(0x139948),kept_planets,sizeof kept_planets);
+    }
+    {   // The Thruster-Pack without the Heli-Pack: the hero's update sees the Heli-Pack owned (his
+        // state machine hovers only then), and it is not owned after.
+        auto hero=(void(*)())hooks.at("Hero_Update");
+        memory[0x1A7AF8+3]=1;memory[0x1A7AF8+2]=0;hero();require(heli_seen==1&&memory[0x1A7AF8+2]==0);
+        memory[0x1A7AF8+3]=0;hero();require(heli_seen==0&&memory[0x1A7AF8+2]==0);
+    }
+    {   // Extended Weapon Progression: a level-up past the game's own shows the game's message...
+        memory[0x1A7AF8+30]=1;memory[0x139568+30]=30;const int r=30; // the Lancer's first version
+        int32_t xp=0x7FFFFFF0;std::memcpy(memory.at(0x139868+30*4),&xp,4);
+        message_item=message_text=-1;game.progression();
+        require(memory[0x139568+30]!=r&&message_item==30&&message_text==-1);
+        // ...a RaC1 weapon's third version its own text (0x268C plus the record, APRac2's)...
+        memory[0x1A7AF8+12]=1;memory[0x139568+12]=0x72;
+        uint16_t goal=1;std::memcpy(memory.at(0x239BA0+0x72*0xE0+0x6C),&goal,2);memory[0x239BA0+0x72*0xE0+0x4A]=0x73;
+        std::memcpy(memory.at(0x139868+12*4),&xp,4);game.progression();
+        require(memory[0x139568+12]>=0x73&&message_item==12&&(memory[0x139568+12]!=0x73||message_text==0x268C+0x73));
+        // ...and its experience bar is red while its version has experience to reach, else blue.
+        const int keep=memory[0x139568+22];memory[0x139568+22]=22;
+        int32_t on=1;std::memcpy(memory.at(0x239BA0+22*0xE0),&on,4);
+        auto colors=(void(*)(int32_t,uint32_t,uint32_t,uint32_t))hooks.at("Item_Colors");
+        colors(22,0x100000,0x100004,0x100008);require(word(0x100000)==(int)0x6049C1FFu&&word(0x100004)==(int)0x60001EFFu);
+        int32_t none=0;std::memcpy(memory.at(0x239BA0+22*0xE0+0x6C),&none,4);
+        colors(22,0x100000,0x100004,0x100008);require(word(0x100000)==(int)0x55F0C070u&&word(0x100004)==(int)0x55F0C070u);
+        memory[0x139568+22]=keep;memory[0x1A7AF8+30]=0;memory[0x1A7AF8+12]=0;
+    }
+    memory[0x1A7AF8+22]=1;
+    // Oozla's slots are for sale only once Oozla is on the ship's map (its coordinates had): not
+    // because the game's own stock sells them on a later planet.
+    {int32_t planets[25];std::memcpy(planets,memory.at(0x139948),sizeof planets);
+     for(int p:planets)require(p!=1);
+     game.vendor(0);require(word(0x21F240+0x740)==1&&word(0x21F240+0x144)==1); // the ammo alone
+     int at=0;while(planets[at]>0)++at;
+     // The vendor on screen (menu 5) when Oozla's coordinates arrive: listed again at once, on the
+     // Ship Shack, Oozla's slots with it; and without them again when Oozla is off the map.
+     int32_t five=5;std::memcpy(memory.at(0x1A8BB0),&five,4);
+     int32_t oozla=1;std::memcpy(memory.at(0x139948+at*4),&oozla,4);
+     game.vendor_refresh();require(word(0x21F240+0x740)==3);
+     int32_t gone=0;std::memcpy(memory.at(0x139948+at*4),&gone,4);
+     game.vendor_refresh();require(word(0x21F240+0x740)==1);
+     std::memcpy(memory.at(0x139948+at*4),&oozla,4);
+     int32_t none=0;std::memcpy(memory.at(0x1A8BB0),&none,4);}
+    game.vendor(0);require(word(0x21F240+0x740)==3); // two slots, then the owned weapon's ammo
     require(word(0x21F240+0x140)==22&&word(0x21F240+0x144)==0);
+    require(word(0x21F240+0x148)==0xCDB); // the slot weapon's own model, not its reward's
+    require(word(0x21F240+0x140+2*24)==22&&word(0x21F240+0x144+2*24)==1);
     memory[0x139568+22]=0x40;require(game.vendor_price()==2200&&memory[0x139568+22]==0x40);
-    game.item_give(22);game.vendor(0);require(word(0x21F240+0x740)==1);
+    // The vendor open (menu 5): its purchase's equip puts nothing in his hand.
+    {int32_t five=5;std::memcpy(memory.at(0x1A8BB0),&five,4);require(game.item_equip(22)==0);
+     int32_t none=0;std::memcpy(memory.at(0x1A8BB0),&none,4);}
+    game.item_give(22);game.vendor(0);require(word(0x21F240+0x740)==2);
+    require(word(0x21F240+0x144+24)==1); // the ammo still listed after the slot
     require(word(0x21F240+0x140)==26); // Ownership did not hide its independent purchase check.
     auto saved=metadata;
     state["items"].push_back({{"item",304}});game.step(state,status);require(bolts()==20000);

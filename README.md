@@ -25,7 +25,7 @@ python client/client.py --server wss://archipelago.gg:PORT --slot YourSlotName
 
 Add `--password` if needed. Paste the sidecar's printed token into the mod's local client token setting; default loopback port is 38282. Gameplay settings come from the generated YAML. Passwords are not included in bridge snapshots or seed files.
 
-The campaign starts at Ship Shack. L1+R1+L2+R2+Select and the shortcut menu request return travel. Randomized vendors use Up for items and Down for ammo. Checks survive disconnection in save metadata and resend on reconnect; save rollback also rolls back consumable receipt history.
+The campaign starts at Ship Shack. L1+R1+L2+R2+Select and the shortcut menu request return travel. Randomized vendors list their items for sale and then the ammo, in one list. With **Show what locations give** on (the default), a vendor's slot under the cursor, an NPC's sale, a spaceship challenge's and the first hoverbike race's reward line, and the Giant Clank pads', the Jamming Array portal's Dobbo's Facility Terminal's, Notak's worker bots', Joba's Shady Salesman's, Damosel's Hypnotist's, Aranos Prison's plumber's and Todano's trader's prompts, and the arenas' challenge titles name the location's scouted item (another player's as "Item (Player)"); the sidecar asks the room for the item and player names. Checks survive disconnection in save metadata and resend on reconnect; save rollback also rolls back consumable receipt history.
 
 ## Local preview helper
 

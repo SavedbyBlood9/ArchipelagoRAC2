@@ -23,6 +23,34 @@ def connected(session, **changes):
 
 
 class SessionTest(unittest.TestCase):
+    def test_scouted_items_are_named(self):
+        session = Session('Tester')
+        session.receive(dict(cmd='RoomInfo', seed_name='seed-1'))
+        contract = json.loads((ROOT / 'data/aprac2-contract.json').read_text(encoding='utf-8'))
+        locations = [row['id'] for row in contract['locations']]
+        data = dict(native.DEFAULTS, openrac=dict(format=1, game=native.GAME, target='rac2/ntsc',
+                    seed='seed-1', player=1, starting_items=[115,120,201,202,203],
+                    starting_weapon_ids=[115,120], active_locations=locations))
+        outgoing = session.receive(dict(cmd='Connected', team=0, slot=1, checked_locations=[],
+                                        missing_locations=locations, slot_data=data,
+                                        players=[dict(team=0, slot=1, alias='Me', name='Me'),
+                                                 dict(team=0, slot=2, alias='Friend', name='Friend')],
+                                        slot_info={'1': dict(name='Me', game=native.GAME),
+                                                   '2': dict(name='Friend', game='Other Game')}))
+        ask = next(p for p in outgoing if p['cmd'] == 'GetDataPackage')
+        self.assertEqual(ask['games'], sorted([native.GAME, 'Other Game']))
+        session.receive(dict(cmd='DataPackage', data=dict(games={
+            'Other Game': dict(item_name_to_id={'Hookshot': 77}),
+            native.GAME: dict(item_name_to_id={'Heli-Pack': 1})})))
+        session.receive(dict(cmd='LocationInfo', locations=[
+            dict(item=77, location=locations[0], player=2, flags=1),
+            dict(item=1, location=locations[1], player=1, flags=1)]))
+        scouts = session.snapshot()['scouts']
+        self.assertEqual(scouts[str(locations[0])]['item_name'], 'Hookshot')
+        self.assertEqual(scouts[str(locations[0])]['player_name'], 'Friend')
+        self.assertEqual(scouts[str(locations[1])]['item_name'], 'Heli-Pack')
+        self.assertNotIn('item_name', session.scouted[str(locations[0])])  # the scout itself is kept as sent
+
     def test_pal_and_shared_seed_targets(self):
         fixture=Session('PAL');connected(fixture)
         data=copy.deepcopy(fixture.options)

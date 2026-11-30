@@ -20,6 +20,11 @@ void hook_progress(){protect([]{current->collection_progress();});}
 int32_t hook_platinum(){int32_t result=0;protect([&]{result=current->platinum_count();});return result;}
 void hook_serialize(uint32_t out){protect([&]{current->serialize(out);});}
 void hook_new_game(){protect([]{current->new_game();});}
+void hook_trigger(uint32_t moby){protect([&]{current->reward_trigger(moby);});}
+void hook_colors(int32_t id,uint32_t first,uint32_t second,uint32_t tint){protect([&]{current->item_colors(id,first,second,tint);});}
+void hook_hero(){protect([]{current->hero_update();});}
+int32_t hook_text(int32_t id){int32_t result=0;bool done=false;
+    protect([&]{result=current->text(id);done=true;});return done?result:current->text_(id);}
 void hook_kill(uint32_t moby,int32_t type){protect([&]{current->count_kill(moby,type);});}
 void hook_vendor(int32_t hide){protect([&]{current->vendor(hide);});}
 int32_t hook_price(){int32_t result=0;protect([&]{result=current->vendor_price();});return result;}
@@ -31,8 +36,8 @@ void gameplay_query(void*,openrac_play_query* query){if(query)protect([&]{curren
 struct Giver {const char* name; std::vector<int> items; bool parts; void(*original)(uint32_t)=nullptr; int mode=0; const char* signature="void(u32)";};
 Giver givers[]={
     {"Moby_DynamoPickup_Update",{36},false}, {"Moby_TractorBeamSeller_Update",{46},false},
-    {"Moby_BoxBreakerPickup_Update",{50},false}, {"Moby_ThermanatorSeller_Update",{39},false},
-    {"Moby_ThermanatorArea_Update",{39},false}, {"Moby_SwingshotArea_Update",{13,20},false},
+    {"Moby_BoxBreakerPickup_Update",{50},false}, {"Moby_ThermanatorSeller_Update",{39},false,nullptr,10},
+    {"Moby_ThermanatorArea_Update",{},false}, // the player's own Thermanator, as the elevator has it {"Moby_SwingshotArea_Update",{13,20},false},
     {"Moby_GliderPickup_Update",{21},false}, {"Moby_LevitatorSeller_Update",{8},false},
     {"Moby_ChargeBootsRider_Update",{54},false}, {"Moby_RaceController_Update",{54},false},
     {"Moby_MapperReturn_Update",{5},false}, {"Moby_HypnomaticMaker_Update",{55},true},
@@ -84,6 +89,40 @@ void Runtime::install(){
     take("Hero_UpdateCollectionProgress","void()",(void*)hook_progress,(void**)&progress_);
     take("Save_Serialize","void(u32)",(void*)hook_serialize,(void**)&serialize_);
     take("Save_NewGame","void()",(void*)hook_new_game,(void**)&new_game_);
+    // The reward trigger's hook point (an OpenRAC after SDK 1.42.1): without it, coords_hold. OpenRAC
+    // fails a mod that asks for a hook point it lacks, so hook_entry (mod API 1.21) is asked first:
+    // null there is a hook point this OpenRAC lacks, and it is not asked for.
+    trigger_=nullptr;
+    const bool trigger_known=api_->api_minor<21||!api_->hook_entry
+        ||api_->hook_entry("Moby_ItemRewardTrigger_Update","void(u32)")!=nullptr;
+    if(trigger_known&&api_->hook(mod_,"Moby_ItemRewardTrigger_Update","void(u32)",(void*)hook_trigger,(void**)&trigger_)!=OPENRAC_HOOK_OK)
+        trigger_=nullptr;
+    // Extended Weapon Progression's experience bars (Item_Colors) and upgrade messages, as APRac2 has
+    // them: optional, asked of hook_entry first (OpenRAC fails a mod that asks for one it lacks).
+    colors_=nullptr;
+    if((api_->api_minor<21||!api_->hook_entry||api_->hook_entry("Item_Colors","void(i32,u32,u32,u32)"))
+       &&api_->hook(mod_,"Item_Colors","void(i32,u32,u32,u32)",(void*)hook_colors,(void**)&colors_)!=OPENRAC_HOOK_OK)
+        colors_=nullptr;
+    {   // help_show_message_for_id and value_set_entry_by_index, by each disc's name for them.
+        const std::string v=api_->version?api_->version:"ntsc";
+        const char* message=v=="pal"?"FUN_00288E20":v=="ntsc2"?"FUN_00288F30":"func_00288508";
+        const char* set=v=="pal"?"FUN_002B1588":v=="ntsc2"?"FUN_002B1880":"func_002B0A18";
+        upgrade_message_=api_->function?reinterpret_cast<void(*)(int32_t)>(api_->function(message)):nullptr;
+        set_message_=api_->function?reinterpret_cast<void(*)(int32_t,int32_t)>(api_->function(set)):nullptr;
+    }
+    // The Thruster-Pack hovers without the Heli-Pack (Hero_Update): optional, asked of hook_entry first.
+    hero_=nullptr;
+    if((api_->api_minor<21||!api_->hook_entry||api_->hook_entry("Hero_Update","void()"))
+       &&api_->hook(mod_,"Hero_Update","void()",(void*)hook_hero,(void**)&hero_)!=OPENRAC_HOOK_OK)
+        hero_=nullptr;
+    // The texts of what a location gives (Text_ById): optional, asked of hook_entry first.
+    text_=nullptr;text_game_=nullptr;
+    if(show_rewards&&(api_->api_minor<21||!api_->hook_entry||api_->hook_entry("Text_ById","i32(i32)"))
+       &&api_->hook(mod_,"Text_ById","i32(i32)",(void*)hook_text,(void**)&text_)==OPENRAC_HOOK_OK&&api_->function){
+        const std::string v=api_->version?api_->version:"ntsc";
+        text_game_=reinterpret_cast<int32_t(*)(int32_t)>(api_->function(
+            v=="pal"?"func_002898E8":v=="ntsc2"?"func_002899F8":"func_00288FB8"));
+    }else text_=nullptr;
     take("Moby_CountKill","void(u32,i32)",(void*)hook_kill,(void**)&kill_);
     take("Weapon_LevelUp","void(i32)",(void*)hook_levelup,(void**)&original_levelup);
     take("Vendor_BuildList","void(i32)",(void*)hook_vendor,(void**)&vendor_);
@@ -110,7 +149,10 @@ void Runtime::changed_save(){
     fresh_=!journal.initialized;
     for(int i=0;i<8;++i)if(read8(0x1A7360+i))fresh_=false;
 }
-void Runtime::new_game(){new_game_();enabled_=false;error_=false;journal=Journal{};fresh_=true;loads_=~0u;}
+// Save_NewGame: Load Game runs it too, before it unpacks the save, so it alone is no new game. A new
+// game is one it ran for that then plays on Aranos (the tutorial, where no save is): step() binds
+// it as fresh even with the clock buffer stamped already.
+void Runtime::new_game(){new_game_();enabled_=false;error_=false;journal=Journal{};fresh_=false;new_game_seen_=true;loads_=~0u;}
 void Runtime::play_query(openrac_play_query& query){
     if(!enabled_||query.size<sizeof(openrac_play_query))return;
     switch(query.kind){
@@ -155,6 +197,9 @@ void Runtime::giver(void(*original)(uint32_t),uint32_t moby,const std::vector<in
     if(mode==6){view(address("inventory")+2,read8(address("inventory")+2));view(address("inventory")+3,read8(address("inventory")+3));}
     if(mode==9)view(address("inventory")+55,0); // A received Hypnomatic cannot hide its part pickup.
     int old_exit=read32(0x1A8B84);
+    const auto* giving=text_giving_;text_giving_=&items; // the texts of its sale name these items' rewards
+    Elevator before{};const bool elevator=mode==10&&elevator_of(moby,before);
+    const bool starting=mode==10&&api_->memory[moby+0x20]==0; // the inventor's first update of the level
     try{
         original(moby);
         for(auto i=base;i<views_.size();++i){const auto& v=views_[i];
@@ -166,8 +211,247 @@ void Runtime::giver(void(*original)(uint32_t),uint32_t moby,const std::vector<in
             if(mode==7&&read32(0x1B1680)==8)write32(0x1B1680,24);
             if(mode==8&&read32(0x1B1680)==14)write32(0x1A8B84,0);
         }
-    }catch(...){restore_views(base);throw;}
+    }catch(...){text_giving_=giving;restore_views(base);throw;}
+    text_giving_=giving;
     restore_views(base);
+    // Barlow's elevator, as the player's own Thermanator has it: up while it is owned (the game's
+    // own: until its challenge is done), down while it is not, though the inventor's location was
+    // checked. The inventor raises it at a level's start when the Thermanator shows owned (here:
+    // its location checked), and after a purchase whatever it gave.
+    Elevator after{};
+    if(elevator&&elevator_of(moby,after)){
+        const bool thermanator=read8(address("inventory")+39)!=0;
+        const auto found=item_locations_.find(39);
+        const bool checked=found!=item_locations_.end()&&journal.checks.count(found->second);
+        if(!thermanator&&after.state!=before.state)elevator_put(before);
+        else if(thermanator&&starting&&api_->memory[moby+0x20]!=0&&!checked&&after.state!=2){
+            after.state=2;after.x9c=0;after.a=0;after.b=0;after.nibble&=(after.uid&1)?0x8F:0xF8;elevator_put(after);
+        }
+    }
+}
+// The elevator's moby (the inventor's vars +0x124, a slot of the level's mobys) and what the
+// inventor's raise changes: its state, its vars +0x9C, its collected flags (+0x464 by spawn id, in
+// g_bolt_collection_table and its checkpoint, which a level moves) and its nibble.
+bool Runtime::elevator_of(uint32_t inventor,Elevator& e)const{
+    if(!api_->moby_slot_of)return false;
+    const int self=api_->moby_slot_of(inventor);
+    uint32_t vars;std::memcpy(&vars,api_->memory+inventor+0x68,4);
+    int32_t index=-1;if(vars)std::memcpy(&index,api_->memory+vars+0x124,4);
+    if(self<0||index<0||index>0x1000)return false;
+    e.moby=inventor-static_cast<uint32_t>(self)*0x100+static_cast<uint32_t>(index)*0x100;
+    std::memcpy(&e.vars,api_->memory+e.moby+0x68,4);
+    int16_t uid;std::memcpy(&uid,api_->memory+e.moby+0xB2,2);e.uid=uid;
+    e.state=api_->memory[e.moby+0x20];
+    if(e.vars)std::memcpy(&e.x9c,api_->memory+e.vars+0x9C,4);
+    if(e.uid>=0){
+        e.a=api_->memory[memory_address(0x210D40u)+0x464+e.uid];
+        e.b=api_->memory[memory_address(0x2119B0u)+0x464+e.uid];
+        e.nibble=api_->memory[memory_address(address("enemy_kill_count_table"))+(e.uid>>1)+(read32(address("current_planet"))<<10)];
+    }
+    return true;
+}
+void Runtime::elevator_put(const Elevator& e){
+    api_->memory[e.moby+0x20]=e.state;
+    if(e.vars)std::memcpy(api_->memory+e.vars+0x9C,&e.x9c,4);
+    if(e.uid>=0){
+        api_->memory[memory_address(0x210D40u)+0x464+e.uid]=e.a;
+        api_->memory[memory_address(0x2119B0u)+0x464+e.uid]=e.b;
+        api_->memory[memory_address(address("enemy_kill_count_table"))+(e.uid>>1)+(read32(address("current_planet"))<<10)]=e.nibble;
+    }
+}
+// ---- the texts of what a location gives ----
+// Where the game names the item it sells or pays, it names the location's scouted item there: the
+// vendor's row under the cursor (its name, a weapon record's +0x08, and its description, +0x46),
+// a giver's update (its texts that hold the item's name, as the NPCs' prompts do) and a spaceship
+// challenge's reward line after its title. An item of this game is named in the game's words (its
+// record's text); another player's as the room names it, with its player. A text of the mod's goes
+// in one of the port's eight slots (ids 0x7F10 to 0x7F17, 96 bytes), in turn.
+namespace{
+// Per disc: the spaceship menus' reward line and titles; the hoverbike race menus' "Reward:" and
+// g_selected_race_index (Barlow's; its code is Joba's too); the Giant Clank pads' notices (Dobbo's,
+// Damosel's, the help one) and Maktar's portal to the Jamming Array's two.
+struct TextDisc{const char* version;int reward_line;int titles[3][4];int race_reward;uint32_t race_index;int clank[3];int portal[2];int terminal[2];int bots[2];
+    int shady[2];int hypnotist[3];int plumber[2];int trader[2];int arena_footer;};
+const TextDisc kTextDiscs[]={
+    {"ntsc",0x2FE0,{{0x2FD6,0x2FD8,0x2FD7,0x2FDA},{0x2FE2,0x2FE3,0x2FE5,0x2FE6},{0x2FF4,0x2FF5,0x2FF6,0x2FF7}},
+     0x2F7D,0x1B0904u,{0x27C6,0x27ED,0x27B4},{0x27B0,0x27CD},{0x27D1,0x27D2},{0x27CE,0x27CF},
+     {0x27BB,0x27BC},{0x27D9,0x27DA,0x27DB},{0x27D5,0x27D6},{0x27D3,0x27D4},0x2F3F},
+    {"pal",0xF04,{{0xEFA,0xEFC,0xEFB,0xEFE},{0xF06,0xF07,0xF09,0xF0A},{0xF18,0xF19,0xF1A,0xF1B}},
+     0xEA2,0x1B0934u,{0x1318,0x133F,0x1306},{0x1302,0x131F},{0x1323,0x1324},{0x1320,0x1321},
+     {0x130D,0x130E},{0x132B,0x132C,0x132D},{0x1327,0x1328},{0x1325,0x1326},0xE64},
+    {"ntsc2",0x2E76,{{0x2E6C,0x2E6E,0x2E6D,0x2E70},{0x2E78,0x2E79,0x2E7B,0x2E7C},{0x2E8A,0x2E8B,0x2E8C,0x2E8D}},
+     0x2E13,0x1B08B4u,{0x1318,0x133F,0x1306},{0x1302,0x131F},{0x1323,0x1324},{0x1320,0x1321},
+     {0x130D,0x130E},{0x132B,0x132C,0x132D},{0x1327,0x1328},{0x1325,0x1326},0x2DD5},
+};
+// Each planet's three spaceship challenge locations: the menu's cases 1 to 3 (its first is the story's).
+const int kChallengeLocations[3][3]={{53,54,55},{102,103,104},{152,153,154}};
+}
+const char* Runtime::text_of(int32_t id){
+    const int32_t at=text_?text_(id):0;
+    return at>0?reinterpret_cast<const char*>(api_->memory+at):nullptr;
+}
+int32_t Runtime::text_put(const std::string& text){
+    if(!text_game_)return 0;
+    const int32_t at=text_game_(0x7F10+text_slot_);text_slot_=(text_slot_+1)%8;
+    if(at<=0)return 0;
+    std::snprintf(reinterpret_cast<char*>(api_->memory+at),96,"%s",text.c_str());
+    return at;
+}
+int32_t Runtime::item_text_id(int item,int field)const{
+    if(item<0||item>=56)return 0;
+    const uint32_t at=memory_address(0x239BA0u)+read8(address("weapon_subid_table")+item)*0xE0;
+    if(field==8){int32_t id;std::memcpy(&id,api_->memory+at+8,4);return id;}
+    int16_t id;std::memcpy(&id,api_->memory+at+0x46,2);return id;
+}
+bool Runtime::location_open(int location)const{
+    return location>=0&&active_locations_.count(location)&&!journal.checks.count(location);
+}
+// A location's scouted item, as the game shows it: an item of this game in the game's words, another
+// player's as the room names it ("Hookshot (Friend)"); empty when it is not scouted.
+std::string Runtime::location_reward(int location){
+    const auto it=scouts_.find(std::to_string(location));
+    if(it==scouts_.end()||!it->is_object())return "";
+    const json& row=*it;
+    const int player=row.value("player",0),item=row.value("item",0);
+    const int self=identity_.is_object()?identity_.value("slot",0):0;
+    if(player==self){
+        const auto own=items_.find(item);
+        if(own!=items_.end()){
+            const std::string kind=own->second.value("kind","");
+            const int game_value=own->second.value("game_value",-1);
+            if((kind=="WeaponData"||kind=="EquipmentData")&&game_value>0){
+                const int32_t id=item_text_id(game_value,8);
+                const char* name=id>0?text_of(id):nullptr;
+                if(name&&*name)return name;
+            }
+            return own->second.value("name",row.value("item_name",std::string()));
+        }
+        return row.value("item_name",std::string());
+    }
+    std::string name=row.value("item_name",std::string("an item"));
+    const std::string who=row.value("player_name",std::string());
+    return who.empty()?name:name+" ("+who+")";
+}
+int32_t Runtime::text(int32_t id){
+    if(!enabled_||(id>=0x7F10&&id<0x7F18))return text_(id);
+    const std::string v=api_->version?api_->version:"ntsc";
+    const TextDisc* disc=nullptr;for(const auto& d:kTextDiscs)if(v==d.version)disc=&d;
+    // The spaceship challenges' menus: a title, then its reward line.
+    const int planet=level_==5?0:level_==10?1:level_==15?2:-1;
+    if(disc&&planet>=0){
+        for(int k=0;k<4;++k)if(disc->titles[planet][k]==id)challenge_case_=k;
+        if(id==disc->reward_line&&challenge_case_>=1&&challenge_case_<=3){
+            const int location=kChallengeLocations[planet][challenge_case_-1];
+            const char* line=text_of(id);
+            const std::string name=location_open(location)?location_reward(location):"";
+            if(line&&!name.empty()){
+                const char* number=std::strchr(line,'%');
+                const std::string out=std::string(line,number?static_cast<size_t>(number-line):0)+name;
+                if(const int32_t at=text_put(out))return at;
+            }
+        }
+    }
+    // The Giant Clank pads (Dobbo's to its orbit's Thug Leader, Damosel's to the Mothership) and
+    // Maktar's portal to the Jamming Array: their notice, then " - Reward: X" (RAC1's Giant Clank).
+    if(disc){
+        int location=-1;
+        auto planet_location=[&](int p){auto it=planet_locations_.find(p);return it!=planet_locations_.end()?it->second:-1;};
+        auto item_location=[&](int i){auto it=item_locations_.find(i);return it!=item_locations_.end()?it->second:-1;};
+        if((id==disc->clank[0]||id==disc->clank[2])&&level_==9)location=planet_location(11);
+        else if((id==disc->clank[1]||id==disc->clank[2])&&level_==18)location=item_location(5);
+        else if((id==disc->portal[0]||id==disc->portal[1])&&level_==2)location=planet_location(4);
+        // Dobbo's Facility Terminal: its prompts (too few bolts, enough), with the price in them.
+        else if((id==disc->terminal[0]||id==disc->terminal[1])&&level_==9)location=planet_location(10);
+        // Notak's worker bots' door: pay them, they open it, and their scene gives Siberius's coordinates.
+        else if((id==disc->bots[0]||id==disc->bots[1])&&level_==6)location=planet_location(7);
+        // The NPCs who sell or trade an item: Joba's Shady Salesman (the Levitator), Damosel's
+        // Hypnotist (the Hypnomatic), Aranos Prison's plumber, Todano's Qwark Statuette trader.
+        else if((id==disc->shady[0]||id==disc->shady[1])&&level_==11)location=item_location(8);
+        else if((id==disc->hypnotist[0]||id==disc->hypnotist[1]||id==disc->hypnotist[2])&&level_==18)location=item_location(55);
+        else if((id==disc->plumber[0]||id==disc->plumber[1])&&level_==14)location=item_location(49);
+        else if((id==disc->trader[0]||id==disc->trader[1])&&level_==12)location=item_location(7);
+        if(location_open(location)){
+            const std::string name=location_reward(location);
+            const char* notice=text_of(id);
+            if(!name.empty()&&notice){if(const int32_t at=text_put(std::string(notice)+" - Reward: "+name))return at;}
+        }
+        // The arenas' challenge menus: while one is on screen (its footer asked), a title naming
+        // its location's item names the location's item instead (Maktar's Electrolyzer, Joba's
+        // Gravity Boots and Infiltrator).
+        if((level_==2||level_==11)){
+            if(id==disc->arena_footer)arena_seen_=frames_;
+            else if(frames_-arena_seen_<=1){
+                const std::vector<int> items=level_==2?std::vector<int>{38}:std::vector<int>{19,51};
+                for(int item:items){
+                    const int location=item_location(item);
+                    const int32_t own=item_text_id(item,8);
+                    const char* own_name=own>0?text_of(own):nullptr;
+                    const char* text=text_of(id);
+                    if(!location_open(location)||!own_name||!*own_name||!text)continue;
+                    const std::string from=own_name,name=location_reward(location);
+                    std::string s=text;
+                    if(name.empty()||s.find(from)==std::string::npos)continue;
+                    for(size_t at=0;(at=s.find(from,at))!=std::string::npos;at+=name.size())s.replace(at,from.size(),name);
+                    if(const int32_t at=text_put(s))return at;
+                }
+            }
+        }
+        // The hoverbike races' menus: the first race's "Reward:", its location's item before its bolts.
+        if(id==disc->race_reward&&(level_==4||level_==11)&&api_->relocate_level_data){
+            int32_t race;std::memcpy(&race,api_->memory+api_->relocate_level_data(4,disc->race_index),4);
+            const int race_location=race!=0?-1:level_==4?planet_location(5):item_location(54);
+            const char* word=text_of(id);
+            if(location_open(race_location)&&word){
+                const std::string name=location_reward(race_location);
+                if(!name.empty()){if(const int32_t at=text_put(std::string(word)+" "+name+" +"))return at;}
+            }
+        }
+    }
+    // The vendor's row under the cursor, a randomized slot not bought: its reward's name, its description.
+    if(read32(0x1A8BB0)==5){
+        const uint32_t root=memory_address(0x21F240u);int32_t kind,gadgetron,cursor,count;
+        std::memcpy(&kind,api_->memory+root+0x50,4);std::memcpy(&gadgetron,api_->memory+root+0x744,4);
+        std::memcpy(&cursor,api_->memory+root+0x80,4);std::memcpy(&count,api_->memory+root+0x740,4);
+        const bool randomized=options_.value(gadgetron?"randomize_gadgetron_vendor":"randomize_megacorp_vendor",0)!=0;
+        if(kind==0&&randomized&&cursor>=0&&cursor<count&&count<=64){
+            int32_t row[6];std::memcpy(row,api_->memory+root+0x140+cursor*0x18,sizeof row);
+            int location=-1;
+            for(auto& r:data_["vendors"][gadgetron?"gadgetron":"megacorp"])
+                if(r["item"].get<int>()==row[0])location=r["location"].get<int>();
+            if(row[1]==0&&row[5]==0&&location_open(location)){
+                const std::string name=location_reward(location);
+                if(!name.empty()&&id==item_text_id(row[0],8)){if(const int32_t at=text_put(name))return at;}
+                if(!name.empty()&&id==item_text_id(row[0],0x46)){
+                    const auto it=scouts_.find(std::to_string(location));
+                    const int self=identity_.is_object()?identity_.value("slot",0):0;
+                    if(it!=scouts_.end()&&it->value("player",0)==self){
+                        const auto own=items_.find(it->value("item",0));
+                        const int game_value=own!=items_.end()?own->second.value("game_value",-1):-1;
+                        const int32_t desc=own!=items_.end()&&own->second.value("kind","")=="WeaponData"?item_text_id(game_value,0x46):0;
+                        if(desc>0)return text_(desc);
+                    }
+                    if(const int32_t at=text_put(name))return at;
+                }
+            }
+        }
+    }
+    // A giver's update (an NPC's sale, a prize): the item it gives named as its location's item.
+    if(text_giving_)for(int item:*text_giving_){
+        const auto found=item_locations_.find(item);
+        if(found==item_locations_.end()||!location_open(found->second))continue;
+        const std::string name=location_reward(found->second);
+        const int32_t own=item_text_id(item,8);
+        const char* own_name=own>0?text_of(own):nullptr;
+        if(name.empty()||!own_name||!*own_name)continue;
+        const std::string from=own_name;
+        const char* text=text_of(id);
+        if(!text||name==from)continue;
+        std::string s=text;
+        if(s.find(from)==std::string::npos)continue;
+        for(size_t at=0;(at=s.find(from,at))!=std::string::npos;at+=name.size())s.replace(at,from.size(),name);
+        if(const int32_t at=text_put(s))return at;
+    }
+    return text_(id);
 }
 void Runtime::count_kill(uint32_t moby,int32_t type){
     if(!enabled_||!options_.value("enable_bolt_multiplier",0)){kill_(moby,type);return;}
@@ -190,17 +474,61 @@ void Runtime::check(int location){
 void Runtime::item_give(int id){
     if(giving_){give_(id);return;}
     if(!enabled_)return; // Opted-in campaigns cannot receive vanilla rewards before binding.
+    // The tutorial's Lancer and Gravity Bomb are the player's only as received items (a starting
+    // weapon, or the pool's): the game gives them at a new game's start and may again on any level.
+    if(id==30||id==42)return;
     auto location=item_locations_.find(id);
     if(location!=item_locations_.end()&&active_locations_.count(location->second)){check(location->second);return;}
     give_(id);
 }
 int Runtime::item_equip(int id){
+    // A randomized vendor's purchase is not put in his hand (APRac2 patches the vendor's confirm menu
+    // to equip nothing): menu 5 on screen, a weapons vendor (+0x50 0), Megacorp's or Gadgetron's.
+    if(enabled_&&read32(0x1A8BB0)==5){
+        const uint32_t root=memory_address(0x21F240u);int32_t kind,gadgetron;
+        std::memcpy(&kind,api_->memory+root+0x50,4);std::memcpy(&gadgetron,api_->memory+root+0x744,4);
+        if(kind==0&&options_.value(gadgetron?"randomize_gadgetron_vendor":"randomize_megacorp_vendor",0))return 0;
+    }
     if(enabled_&&!giving_&&id>0&&id<56&&id!=10){
         bool owned=read8(address("inventory")+id)!=0;
         for(auto& v:views_)if(v.address==address("inventory")+id)owned=v.real!=0;
         if(!owned)return 0;
     }
     return equip_(id);
+}
+// A coordinates location's scene (item_reward_trigger_update) deletes itself, unplayed, when its
+// planet is on the ship's map already: a starting planet's, or one received. So on the level of a
+// location not checked, its planet's byte of the map (unlocked_planets) is off, and the scene's
+// unlock is that check; elsewhere a planet whose coordinates were received is on the map again.
+// The map's list of planets (the menu's order) is the game's own, never touched. A location's
+// level is its id's tens (APRac2's numbering; every PLANET_UNLOCK_TO_LOCATION_ID row has it so).
+void Runtime::coords_hold(int level){
+    for(const auto& [planet,location]:planet_locations_){
+        if(planet<0||planet>=32||!active_locations_.count(location))continue;
+        const uint32_t on=address("unlocked_planets")+planet;
+        int coords=0;
+        for(const auto& entry:items_)
+            if(entry.second.value("kind","")=="CoordData"&&entry.second.value("game_value",-1)==planet){coords=entry.first;break;}
+        if(location/10==level&&!journal.checks.count(location)){if(read8(on))write8(on,0);}
+        else if(!read8(on)&&coords&&count(coords))write8(on,1);
+    }
+}
+// With the hook point: the planet bytes of this level's locations not checked are off only while a
+// reward trigger's update runs (it deletes itself, unplayed, when its planet is on the map), then
+// the player's again: the ship's map is never short of a planet.
+void Runtime::reward_trigger(uint32_t moby){
+    if(!enabled_){trigger_(moby);return;}
+    auto base=views_.size();
+    for(const auto& [planet,location]:planet_locations_)
+        if(planet>=0&&planet<32&&active_locations_.count(location)&&location/10==level_&&!journal.checks.count(location))
+            view(address("unlocked_planets")+planet,0,location);
+    try{trigger_(moby);}catch(...){restore_views(base);throw;}
+    restore_views(base);
+}
+bool Runtime::planet_open(int planet)const{
+    if(planet==level_)return true;
+    for(int i=0;i<25;++i)if(read32(address("selectable_planets")+i*4)==planet)return true;
+    return false;
 }
 void Runtime::planet_unlock(int planet){
     if(!enabled_||giving_){unlock_(planet);return;}
@@ -253,12 +581,16 @@ void Runtime::apply_options(){
     write8(address("easy_cutscene_skip"),1);
     for(auto& row:data_["addresses"]["cutscene_flags"]){uint32_t a=row[0];write8(a,read8(a)|row[1].get<int>());}
     uint32_t table=memory_address(0x239BA0u);
+    // Each kill's reward in percent, by its count: the bolts' two tables, then the experience's
+    // (g_bolt_scale_table_a..g_reward_scale_table_b, 0x1A8678: 100, 50, 40, ... in the executable).
+    // APRac2's KILL_COUNT_MULT_TABLES is a disc offset; made a RAM address it is 0x1A8858, text.
+    constexpr uint32_t kKillScale=0x1A8678u;
     if(options_.value("no_kill_reward_degradation",0)){
-        uint32_t scale=memory_address(0x1A8858u);
+        uint32_t scale=memory_address(kKillScale);
         std::fill(api_->memory+scale,api_->memory+scale+32,100);
     }else if(options_.value("no_revisit_reward_change",0)){
         const uint8_t base[]={100,50,40,30,25,20,15,10};
-        uint32_t scale=memory_address(0x1A8858u);
+        uint32_t scale=memory_address(kKillScale);
         for(int i=0;i<32;++i)api_->memory[scale+i]=base[i%8];
     }
     // These are relocated native addresses already; do not relocate the individual record again.
@@ -309,27 +641,44 @@ void Runtime::vendor(int32_t hide){
     for(auto& row:data_["vendors"][group])view(address("inventory")+row["item"].get<int>(),journal.checks.count(row["location"].get<int>())?1:0);
     vendor_(hide);read_entries(false,weapons);restore_views(base);
     if(randomized){
+        std::map<int,int> game_model; // the models the game's own list gives its weapons
+        for(const auto& entry:weapons)game_model[entry[0]]=entry[2];
         weapons.clear();
         for(auto& row:data_["vendors"][group]){
             int location=row["location"],item=row["item"];
             if(journal.checks.count(location)||!active_locations_.count(location))continue;
-            if(megacorp&&!journal.visited.count(row["planet"].get<int>()))continue;
-            int model=0x47;
-            auto scout=scouts_.find(std::to_string(location));
-            if(scout!=scouts_.end()&&scout->value("player",0)==identity_.value("slot",0)){
-                auto reward=items_.find(scout->value("item",-1));
-                if(reward!=items_.end())model=reward->second.value("oclass_id",0x47);
-            }
+            // Only a planet the player can go to: the level loaded, or one on the ship's map (its
+            // coordinates received, or a start). The game sells a weapon from the level it is first
+            // sold on onwards, in the planets' order, which a seed's coordinates do not follow (on
+            // Boldan, Joba's Spiderbot Glove though Joba is not on the map); its location needs
+            // its planet's coordinates in the logic too.
+            if(!planet_open(row["planet"].get<int>()))continue;
+            // The slot weapon's own model, as the game draws it (the reward is named when bought).
+            int model=game_model.count(item)?game_model[item]:0x47;
+            if(!game_model.count(item))for(const auto& entry:items_)
+                if(entry.second.value("kind","")=="WeaponData"&&entry.second.value("game_value",-1)==item){
+                    model=entry.second.value("oclass_id",0x47);break;}
             weapons.push_back({item,0,model,0,0,0});
         }
     }
-    std::vector<Entry> entries;
-    if(randomized){entries=vendor_ammo_?ammo:weapons;if(entries.empty())entries=ammo;}
-    else{entries=weapons;entries.insert(entries.end(),ammo.begin(),ammo.end());}
+    // The items for sale, then the ammo, in one list as the game's own vendor has them (a separate
+    // ammo list behind Down was easy to miss: nothing on screen told it).
+    std::vector<Entry> entries=weapons;entries.insert(entries.end(),ammo.begin(),ammo.end());
     if(entries.size()>64)throw std::runtime_error("ArchipelagoRAC2 vendor list exceeds native capacity");
     for(std::size_t i=0;i<entries.size();++i)std::memcpy(api_->memory+list+i*0x18,entries[i].data(),0x18);
     put(root+0x740,static_cast<int32_t>(entries.size()));
     put(root+0x80,std::clamp(get(root+0x80),0,std::max(0,static_cast<int>(entries.size())-1)));
+    vendor_planets_=open_planets();
+}
+uint32_t Runtime::open_planets()const{
+    uint32_t mask=0;for(int p=0;p<32;++p)if(planet_open(p))mask|=1u<<p;return mask;
+}
+// A vendor on screen when a planet opens (its coordinates received): listed again at once, its
+// slots with it, on whatever planet the player is.
+void Runtime::vendor_refresh(){
+    if(!vendor_||read32(0x1A8BB0)!=5)return;
+    int32_t kind;std::memcpy(&kind,api_->memory+memory_address(0x21F240u)+0x50,4);
+    if(kind==0&&open_planets()!=vendor_planets_)vendor(0);
 }
 int Runtime::vendor_price(){
     if(!enabled_)return price_();
@@ -342,6 +691,36 @@ int Runtime::vendor_price(){
     if(row[1]!=0||row[4]!=0||row[5]!=0||!item_locations_.count(item)||!active_locations_.count(item_locations_.at(item)))return price_();
     auto base=views_.size();view(address("weapon_subid_table")+item,static_cast<uint8_t>(item));
     int result=price_();restore_views(base);return result;
+}
+// Extended Weapon Progression's experience bar: red while the weapon's version has experience to
+// reach (its record's goal above 0), blue else, in and out of challenge mode (APRac2's rule).
+void Runtime::item_colors(int32_t id,uint32_t first,uint32_t second,uint32_t tint){
+    colors_(id,first,second,tint);
+    if(!enabled_||!options_.value("extend_weapon_progression",0)||id<0||id>=56||!first||!second)return;
+    const uint32_t table=memory_address(0x239BA0u);
+    const int record=read8(address("weapon_subid_table")+id);
+    int32_t on,goal;std::memcpy(&on,api_->memory+table+record*0xE0,4);std::memcpy(&goal,api_->memory+table+record*0xE0+0x6C,4);
+    const bool red=on!=0&&goal>0;
+    const uint32_t a=red?0x6049C1FFu:0x55F0C070u,b=red?0x60001EFFu:0x55F0C070u;
+    std::memcpy(api_->memory+first,&a,4);std::memcpy(api_->memory+second,&b,4);
+}
+// The game's message of an upgrade, as its own level-ups show it; a RaC1 weapon's third version
+// (records 0x72..0x76) its own text, 0x268C plus the record, as APRac2 has it.
+void Runtime::upgrade_message(int item){
+    if(!upgrade_message_)return;
+    upgrade_message_(item);
+    const int record=read8(address("weapon_subid_table")+item);
+    if(set_message_&&record>=0x72&&record<=0x76)set_message_(0x268C+record,-1);
+}
+// The hero's update: his state machine lets him hover and glide with a pack on his back (any but the
+// Hydro-Pack) only while the Heli-Pack is owned, so the Thruster-Pack received without it would not
+// hover. While it runs, the Heli-Pack shows owned then, and is the player's again after.
+void Runtime::hero_update(){
+    const uint32_t heli=address("inventory")+2;
+    const bool borrow=enabled_&&read8(address("inventory")+3)&&!read8(heli);
+    if(borrow)write8(heli,1);
+    try{hero_();}catch(...){if(borrow)write8(heli,0);throw;}
+    if(borrow)write8(heli,0);
 }
 void Runtime::progression(){
     if(!options_.value("extend_weapon_progression",0))return;
@@ -365,6 +744,7 @@ void Runtime::progression(){
         uint16_t next;std::memcpy(&next,api_->memory+table+record*0xE0+0x4A,2);
         if(!next||threshold<=0||read32(address("current_weapon_xp_table")+item*4)/32<threshold)break;
         levelup_(item);if(read8(address("weapon_subid_table")+item)==record)break;
+        upgrade_message(item);
     }
 }
 void Runtime::deaths(const json& state,const openrac_play_status& st){
@@ -419,11 +799,17 @@ void Runtime::step(const json& state,const openrac_play_status& st){
             }
             return;
         }
+        // An unreceived Lancer or Gravity Bomb in his hand (a new game puts the Lancer there, a save
+        // keeps it): the wrench instead, a level loading too. A level loads the owned weapons' models
+        // only, and drawing an unowned one held stops the port ("WAD buffer lies outside game RAM").
+        if(enabled_&&st.level>=0){int held=read32(address("equipped_weapon"));
+            if((held==30&&!count(115))||(held==42&&!count(120)))write32(address("equipped_weapon"),10);
+            if(!trigger_)coords_hold(st.level);}
         if(st.level<0||st.phase==OPENRAC_PLAY_LOADING)return;
         if(!enabled_){
             options_=state.at("options");identity_=state.at("identity");
             active_locations_=options_["openrac"]["active_locations"].get<std::set<int>>();
-            bool initializing=!journal.initialized;journal.bind(identity_,fresh_);enabled_=true;
+            bool initializing=!journal.initialized;journal.bind(identity_,fresh_||(new_game_seen_&&st.level==0));new_game_seen_=false;enabled_=true;
             if(initializing){
                 initialize();fresh_=false;
                 for(const auto& event:state.value("death_events",json::array()))journal.deaths.insert(event.at("time").get<double>());
@@ -434,18 +820,18 @@ void Runtime::step(const json& state,const openrac_play_status& st){
         if(state.at("identity")!=identity_)throw std::runtime_error("ArchipelagoRAC2 server identity changed during play");
         scouts_=state.value("scouts",json::object());
         if(st.loads!=loads_){loads_=st.loads;if(journal.visited.insert(level_).second)checkpoint();apply_options();}
-        if(st.phase==OPENRAC_PLAY_PLAYING||st.phase==OPENRAC_PLAY_MENU){receive(state);scan();progression();deaths(state,st);
+        if(st.phase==OPENRAC_PLAY_PLAYING||st.phase==OPENRAC_PLAY_MENU){receive(state);scan();progression();deaths(state,st);vendor_refresh();
             // Original secondary inventory represents collected locations, never received ownership.
             for(const auto& item:item_locations_)write8(address("secondary_inventory")+item.first,journal.checks.count(item.second)?1:0);
             write8(address("clank_disabled"),0);write8(address("inventory")+4,1);
             write8(address("inventory")+2,count(1)?1:0);write8(address("inventory")+3,count(2)?1:0);
             write8(address("inventory")+54,count(17)?1:0);
+            write8(address("inventory")+30,count(115)?1:0);write8(address("inventory")+42,count(120)?1:0);
+            // Nor in the quick select while not received (the tutorial puts them there).
+            for(int i=0;i<8;++i){int32_t slot=read32(address("quickselect")+i*4);
+                if((slot==30&&!count(115))||(slot==42&&!count(120)))write32(address("quickselect")+i*4,0);}
         }
         if((read32(address("controller_input"))&0xFFFF)==0x10F)api_->play_travel(mod_,24);
-        if(read32(0x1A8BB0)==5){int buttons=read32(address("controller_input"))&0xFFFF;
-            bool mode=vendor_ammo_;if(buttons==0x4000)vendor_ammo_=true;if(buttons==0x1000)vendor_ammo_=false;
-            if(mode!=vendor_ammo_)vendor(0);
-        }else vendor_ammo_=false;
         if(frames_%120==0)publish();
     }catch(const std::exception& e){fault(e.what());throw;}
 }

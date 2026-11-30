@@ -23,6 +23,12 @@ class Session:
         self.items = []
         self.checked = set()
         self.scouted = {}
+        # The names a scouted item is shown with in the game (a vendor's slot, an NPC's sale, a
+        # challenge's reward): the room's players (Connected) and each game's item names
+        # (DataPackage, asked for the games in the room).
+        self.player_names = {}
+        self.slot_games = {}
+        self.item_names = {}
         self.pending = set()
         self.goal = False
         self.error = ''
@@ -34,10 +40,25 @@ class Session:
     def disconnect(self):
         self.connected = self.synced = False
 
+    def named_scouts(self):
+        """The scouted locations, each with its item's name and its player's, when known."""
+        out = {}
+        for key, row in self.scouted.items():
+            row = dict(row)
+            player = row.get('player')
+            game = self.slot_games.get(player)
+            name = self.item_names.get(game, {}).get(row.get('item'))
+            if name is not None:
+                row['item_name'] = name
+            if player in self.player_names:
+                row['player_name'] = self.player_names[player]
+            out[key] = row
+        return out
+
     def snapshot(self):
         return dict(type='state', connected=self.connected, synced=self.synced,
                     identity=self.identity, options=self.options, items=self.items,
-                    checked=sorted(self.checked), scouts=self.scouted, goal=self.goal,
+                    checked=sorted(self.checked), scouts=self.named_scouts(), goal=self.goal,
                     error=self.error, death_events=self.deaths[-32:])
 
     def reject(self, reason):
@@ -84,11 +105,18 @@ class Session:
             except (ValueError, KeyError, TypeError) as error:
                 return self.reject(str(error))
             self.identity, self.options = identity, options
+            self.player_names = {p['slot']: str(p.get('alias') or p.get('name') or '')
+                                 for p in packet.get('players', [])
+                                 if isinstance(p, dict) and type(p.get('slot')) is int and p.get('team') == team}
+            self.slot_games = {int(k): str(v.get('game', '')) for k, v in (packet.get('slot_info') or {}).items()
+                               if isinstance(v, dict) and str(k).isdigit()}
+            self.slot_games.setdefault(slot, native.GAME)
             self.connected, self.synced, self.refused = True, False, False
             self.error = ''
             self.items = []
             self.checked = checked
-            outgoing = [dict(cmd='Sync'), dict(cmd='LocationScouts', locations=sorted(active), create_as_hint=0)]
+            outgoing = [dict(cmd='Sync'), dict(cmd='LocationScouts', locations=sorted(active), create_as_hint=0),
+                        dict(cmd='GetDataPackage', games=sorted(set(self.slot_games.values())))]
             if options['death_link']:
                 outgoing.append(dict(cmd='ConnectUpdate', tags=['AP', 'DeathLink']))
             if self.pending:
@@ -124,6 +152,11 @@ class Session:
             for row in packet.get('locations', []):
                 if isinstance(row, dict) and row.get('location') in self.options['openrac']['active_locations']:
                     self.scouted[str(row['location'])] = row
+        elif cmd == 'DataPackage':
+            for game, data in ((packet.get('data') or {}).get('games') or {}).items():
+                names = data.get('item_name_to_id') if isinstance(data, dict) else None
+                if isinstance(names, dict):
+                    self.item_names[game] = {i: str(n) for n, i in names.items() if type(i) is int}
         elif cmd == 'PrintJSON':
             self.messages.append(packet.get('data', []))
             self.messages = self.messages[-32:]
