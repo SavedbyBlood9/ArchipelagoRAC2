@@ -2,6 +2,8 @@
 
 Archipelago multiworld for Going Commando USA v1.01 and v2.00 and Locked & Loaded PAL SCES_516.07 on OpenRAC. Original APRac2 game identity, item/location IDs, YAML options and access logic are retained.
 
+**Players run the Python client (`client/client.py`, below) next to the game while they play.** The mod in OpenRAC talks only to that client on this computer, and the client connects to the Archipelago server. Without it running, no items arrive and no checks are sent.
+
 This version moves the twenty private gameplay overrides into mod-owned decisions using the proposed OpenRAC gameplay-query API 1.40. It uses generic SDK hook names and no activation bytes, private packaging aliases, generated game-function bodies or host-patch installer.
 
 **API 1.40 and the hooks this build needs are in OpenRAC's dev launcher (`v1.1.1-dev.1291` and later) but not yet in a stable release.** Until OpenRAC publishes them, use the dev launcher or a host built from `develop`. Once released, the same mod runs on a stock OpenRAC without a separate APRac2 host patch. The released v0.4.0 remains a separate legacy custom-host build.
@@ -16,7 +18,7 @@ What every check needs, planet by planet and at each First Person Mode Glitch In
 
 1. Install the supplied APWorld with Archipelago 0.6.9+ in `custom_worlds`, replacing the original APRac2 APWorld (both register the same game). Generate a native seed with the YAML template.
 2. Use an OpenRAC host with the generic inventory/story hooks and gameplay queries (API 1.40). The preview integration is documented in API_REQUIREMENTS.md. Do not run the old host patcher on it.
-3. Install the native archive, configure the sidecar token/port and enable experimental gameplay. Connect before starting a new campaign. Keep separate cards; existing unbound or wrong-seed saves are rejected.
+3. Install the native archive, configure the sidecar token/port and enable experimental gameplay. Start the Python client below and leave it running while you play. Connect before starting a new campaign. Keep separate cards; existing unbound or wrong-seed saves are rejected.
 
 ```powershell
 python -m pip install -r client/requirements.txt
