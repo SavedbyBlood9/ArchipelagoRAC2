@@ -30,6 +30,7 @@ void hook_vendor(int32_t hide){protect([&]{current->vendor(hide);});}
 int32_t hook_price(){int32_t result=0;protect([&]{result=current->vendor_price();});return result;}
 static void(*original_levelup)(int32_t)=nullptr;
 void hook_levelup(int32_t item){original_levelup(item);}
+void pad(void*,int port,uint8_t* report,int size){if(port==0)protect([&]{current->arena_pad(report,size);});}
 void frame(void*){try{current->tick();}catch(const std::exception& e){ /* tick reports its own errors */ (void)e;}}
 void save_changed(void*){current->changed_save();}
 void gameplay_query(void*,openrac_play_query* query){if(query)protect([&]{current->play_query(*query);});}
@@ -132,6 +133,7 @@ void Runtime::install(){
         take(givers[i].name,givers[i].signature,(void*)giver_callbacks[i],(void**)&givers[i].original);
     if(api_->on_save_data(mod_,save_changed,nullptr)!=0||api_->on_frame(mod_,frame,nullptr)!=0)
         throw std::runtime_error("ArchipelagoRAC2 save/frame callbacks could not be installed");
+    if(api_->on_pad)api_->on_pad(mod_,pad,nullptr);
     if(api_->size < offsetof(openrac_api,on_play_query)+sizeof(api_->on_play_query) ||
        api_->api_minor<40 || !api_->on_play_query ||
        api_->on_play_query(mod_,OPENRAC_PLAY_QUERY_ALL,gameplay_query,nullptr)!=OPENRAC_HOOK_OK)
@@ -530,6 +532,50 @@ void Runtime::reward_trigger(uint32_t moby){
     try{trigger_(moby);}catch(...){restore_views(base);throw;}
     restore_views(base);
 }
+// Maktar's arena (as the item randomizer's): the controller (class 2905) puts the player who leaves
+// its challenge menu (Triangle, its states 6 and 7, the list) on the bridges' side once the Electrolyzer's challenge
+// is won (the story's byte 0x31, 0x1395E9), else by the taxi; the bridges need the Electrolyzer.
+// With that challenge won and no Electrolyzer, the byte reads 0 while the menu is open and can take
+// a Triangle (pressed within its 60 ticks), from that press until the player is out: by the taxi. A
+// Cross, Left or Right puts it back before the game reads it (the list's pick and moves read it too).
+static constexpr uint32_t kArenaWon=0x1395B8u+0x31u;
+int Runtime::arena_state(){
+    static openrac_moby mobys[2048];
+    if(!api_->moby_list)return -1;
+    const int n=std::min(api_->moby_list(mobys,2048),2048);
+    for(int k=0;k<n;++k)if(mobys[k].oclass==2905&&!(mobys[k].flags&OPENRAC_MOBY_DEAD))return static_cast<int>(mobys[k].state);
+    return -1;
+}
+void Runtime::arena_release(){
+    if(arena_held_>=0){if(!read8(kArenaWon))write8(kArenaWon,static_cast<uint8_t>(arena_held_));arena_held_=-1;}
+}
+void Runtime::arena_check(){
+    if(!enabled_||level_!=2||arena_ticks_-arena_triangle_>60||arena_ticks_-arena_cross_<=60){arena_release();return;}
+    const int state=arena_state();
+    if(state!=6&&state!=7){
+        arena_release();
+        if(arena_told_!=arena_triangle_&&state>1){status("ArchipelagoRAC2: Maktar's arena: Triangle, its controller in state "+std::to_string(state));arena_told_=arena_triangle_;}
+        return;
+    }
+    if(arena_held_>=0)return;
+    const uint8_t won=read8(kArenaWon);
+    bool owned=read8(address("inventory")+38)!=0;
+    for(auto& v:views_)if(v.address==address("inventory")+38)owned=v.real!=0;
+    if(!won||owned)return;
+    arena_held_=won;write8(kArenaWon,0);
+    if(arena_told_!=arena_triangle_){status("ArchipelagoRAC2: Maktar's arena: no Electrolyzer, out by the taxi");arena_told_=arena_triangle_;}
+}
+void Runtime::arena_pad(const uint8_t* report,int size){
+    if(size<2)return;
+    const uint8_t buttons=report[1];
+    if(!(buttons&0x40)&&(arena_buttons_&0x40)){arena_cross_=arena_ticks_;arena_release();}
+    const bool moved=(~report[0]&0xA0&arena_moves_)!=0;
+    arena_moves_=report[0];
+    if(!(buttons&0x10)&&(arena_buttons_&0x10))arena_triangle_=arena_ticks_;
+    arena_buttons_=buttons;
+    if(moved)arena_release(); else arena_check(); // Left or Right, this tick: the list's moves
+}
+void Runtime::arena_restore(){++arena_ticks_;arena_check();}
 bool Runtime::planet_open(int planet)const{
     if(planet==level_)return true;
     for(int i=0;i<25;++i)if(read32(address("selectable_planets")+i*4)==planet)return true;
@@ -788,7 +834,7 @@ void Runtime::publish(){
         {"native_flags",enabled_?(1|(options_.value("free_challenge_selection",0)?2:0)|(options_.value("no_revisit_reward_change",0)?4:0)):0},{"level",level_}});
     if(journal.goal)bridge_.send(json{{"type","goal"},{"identity",identity_}});
 }
-void Runtime::tick(){openrac_play_status st{};st.size=sizeof st;if(api_->play_status(&st)==0)step(bridge_.snapshot(),st);}
+void Runtime::tick(){arena_restore();openrac_play_status st{};st.size=sizeof st;if(api_->play_status(&st)==0)step(bridge_.snapshot(),st);}
 void Runtime::step(const json& state,const openrac_play_status& st){
     try{
         ++frames_;if(error_)return;

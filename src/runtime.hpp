@@ -28,6 +28,7 @@ public:
     void vendor_refresh();
     uint32_t vendor_planets_=0;
     void reward_trigger(uint32_t moby);
+    void arena_pad(const uint8_t* report,int size);
     void item_colors(int32_t id,uint32_t first,uint32_t second,uint32_t tint);
     void hero_update();
     // The texts of what a location gives (Text_ById): a vendor's slot, a giver's sale, a spaceship
@@ -67,6 +68,16 @@ private:
     bool enabled_=false, fresh_=false, giving_=false, error_=false, new_game_seen_=false;
     unsigned loads_=~0u,frames_=0;
     int level_=-1;
+    // Maktar's arena: the tick count, when Triangle and Cross went down, the last buttons, and the
+    // Electrolyzer challenge's win byte while it reads 0 (-1: not held).
+    unsigned arena_ticks_=0,arena_triangle_=0x80000000u,arena_cross_=0x80000000u;
+    uint8_t arena_buttons_=0xFF,arena_moves_=0xFF;
+    int arena_held_=-1;
+    unsigned arena_told_=~0u;
+    int arena_state();
+    void arena_release();
+    void arena_check();
+    void arena_restore();
     std::string last_status_;
     std::set<int> active_locations_;
     std::map<int,json> items_;
