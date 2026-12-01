@@ -502,6 +502,11 @@ int Runtime::item_equip(int id){
 // unlock is that check; elsewhere a planet whose coordinates were received is on the map again.
 // The map's list of planets (the menu's order) is the game's own, never touched. A location's
 // level is its id's tens (APRac2's numbering; every PLANET_UNLOCK_TO_LOCATION_ID row has it so).
+// Whether a location's scene runs on this level: its id's tens, and for Maktar: Deactivate Jamming
+// Array (22, Barlow's coordinates) the Jamming Array (26), a level of its own the challenge is flown to.
+static bool scene_on(int location,int level){
+    return location/10==level||(location==22&&level==26);
+}
 void Runtime::coords_hold(int level){
     for(const auto& [planet,location]:planet_locations_){
         if(planet<0||planet>=32||!active_locations_.count(location))continue;
@@ -509,7 +514,7 @@ void Runtime::coords_hold(int level){
         int coords=0;
         for(const auto& entry:items_)
             if(entry.second.value("kind","")=="CoordData"&&entry.second.value("game_value",-1)==planet){coords=entry.first;break;}
-        if(location/10==level&&!journal.checks.count(location)){if(read8(on))write8(on,0);}
+        if(scene_on(location,level)&&!journal.checks.count(location)){if(read8(on))write8(on,0);}
         else if(!read8(on)&&coords&&count(coords))write8(on,1);
     }
 }
@@ -520,7 +525,7 @@ void Runtime::reward_trigger(uint32_t moby){
     if(!enabled_){trigger_(moby);return;}
     auto base=views_.size();
     for(const auto& [planet,location]:planet_locations_)
-        if(planet>=0&&planet<32&&active_locations_.count(location)&&location/10==level_&&!journal.checks.count(location))
+        if(planet>=0&&planet<32&&active_locations_.count(location)&&scene_on(location,level_)&&!journal.checks.count(location))
             view(address("unlocked_planets")+planet,0,location);
     try{trigger_(moby);}catch(...){restore_views(base);throw;}
     restore_views(base);
