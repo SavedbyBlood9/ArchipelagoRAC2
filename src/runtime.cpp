@@ -30,6 +30,7 @@ void hook_vendor(int32_t hide){protect([&]{current->vendor(hide);});}
 int32_t hook_price(){int32_t result=0;protect([&]{result=current->vendor_price();});return result;}
 static void(*original_levelup)(int32_t)=nullptr;
 void hook_levelup(int32_t item){original_levelup(item);}
+void pad(void*,int port,uint8_t* report,int size){if(port==0)protect([&]{current->arena_pad(report,size);});}
 void frame(void*){try{current->tick();}catch(const std::exception& e){ /* tick reports its own errors */ (void)e;}}
 void save_changed(void*){current->changed_save();}
 void gameplay_query(void*,openrac_play_query* query){if(query)protect([&]{current->play_query(*query);});}
@@ -132,6 +133,7 @@ void Runtime::install(){
         take(givers[i].name,givers[i].signature,(void*)giver_callbacks[i],(void**)&givers[i].original);
     if(api_->on_save_data(mod_,save_changed,nullptr)!=0||api_->on_frame(mod_,frame,nullptr)!=0)
         throw std::runtime_error("ArchipelagoRAC2 save/frame callbacks could not be installed");
+    if(api_->on_pad)api_->on_pad(mod_,pad,nullptr);
     if(api_->size < offsetof(openrac_api,on_play_query)+sizeof(api_->on_play_query) ||
        api_->api_minor<40 || !api_->on_play_query ||
        api_->on_play_query(mod_,OPENRAC_PLAY_QUERY_ALL,gameplay_query,nullptr)!=OPENRAC_HOOK_OK)
@@ -271,30 +273,36 @@ namespace{
 // g_selected_race_index (Barlow's; its code is Joba's too); the Giant Clank pads' notices (Dobbo's,
 // Damosel's, the help one) and Maktar's portal to the Jamming Array's two.
 struct TextDisc{const char* version;int reward_line;int titles[3][4];int race_reward;uint32_t race_index;int clank[3];int portal[2];int terminal[2];int bots[2];
-    int shady[2];int hypnotist[3];int plumber[2];int trader[2];int arena_footer;};
+    int shady[2];int hypnotist[3];int plumber[2];int trader[2];int arena_footer;int won_line;};
 const TextDisc kTextDiscs[]={
     {"ntsc",0x2FE0,{{0x2FD6,0x2FD8,0x2FD7,0x2FDA},{0x2FE2,0x2FE3,0x2FE5,0x2FE6},{0x2FF4,0x2FF5,0x2FF6,0x2FF7}},
      0x2F7D,0x1B0904u,{0x27C6,0x27ED,0x27B4},{0x27B0,0x27CD},{0x27D1,0x27D2},{0x27CE,0x27CF},
-     {0x27BB,0x27BC},{0x27D9,0x27DA,0x27DB},{0x27D5,0x27D6},{0x27D3,0x27D4},0x2F3F},
+     {0x27BB,0x27BC},{0x27D9,0x27DA,0x27DB},{0x27D5,0x27D6},{0x27D3,0x27D4},0x2F3F,0x2FC6},
     {"pal",0xF04,{{0xEFA,0xEFC,0xEFB,0xEFE},{0xF06,0xF07,0xF09,0xF0A},{0xF18,0xF19,0xF1A,0xF1B}},
      0xEA2,0x1B0934u,{0x1318,0x133F,0x1306},{0x1302,0x131F},{0x1323,0x1324},{0x1320,0x1321},
-     {0x130D,0x130E},{0x132B,0x132C,0x132D},{0x1327,0x1328},{0x1325,0x1326},0xE64},
+     {0x130D,0x130E},{0x132B,0x132C,0x132D},{0x1327,0x1328},{0x1325,0x1326},0xE64,0xEEB},
     {"ntsc2",0x2E76,{{0x2E6C,0x2E6E,0x2E6D,0x2E70},{0x2E78,0x2E79,0x2E7B,0x2E7C},{0x2E8A,0x2E8B,0x2E8C,0x2E8D}},
      0x2E13,0x1B08B4u,{0x1318,0x133F,0x1306},{0x1302,0x131F},{0x1323,0x1324},{0x1320,0x1321},
-     {0x130D,0x130E},{0x132B,0x132C,0x132D},{0x1327,0x1328},{0x1325,0x1326},0x2DD5},
+     {0x130D,0x130E},{0x132B,0x132C,0x132D},{0x1327,0x1328},{0x1325,0x1326},0x2DD5,0x2E5C},
 };
 // Each planet's three spaceship challenge locations: the menu's cases 1 to 3 (its first is the story's).
 const int kChallengeLocations[3][3]={{53,54,55},{102,103,104},{152,153,154}};
+const int kStoryChallengeLocations[3]={50,100,150};
+// The coordinates each story challenge gives in the game (Notak, Todano, Snivelak): its results say so
+// with "Downloaded coordinates for:", text 0x11EF + the level on the three discs.
+const int kStoryCoordinates[3]={6,12,16};
+constexpr int kCoordinatesDownloaded=0x11EF;
 }
 const char* Runtime::text_of(int32_t id){
     const int32_t at=text_?text_(id):0;
-    return at>0?reinterpret_cast<const char*>(api_->memory+at):nullptr;
+    // The port's text slots are above 0x80000000: negative as an i32, so any address but 0 is one.
+    return at!=0?reinterpret_cast<const char*>(api_->memory+static_cast<uint32_t>(at)):nullptr;
 }
 int32_t Runtime::text_put(const std::string& text){
     if(!text_game_)return 0;
     const int32_t at=text_game_(0x7F10+text_slot_);text_slot_=(text_slot_+1)%8;
-    if(at<=0)return 0;
-    std::snprintf(reinterpret_cast<char*>(api_->memory+at),96,"%s",text.c_str());
+    if(at==0)return 0;
+    std::snprintf(reinterpret_cast<char*>(api_->memory+static_cast<uint32_t>(at)),96,"%s",text.c_str());
     return at;
 }
 int32_t Runtime::item_text_id(int item,int field)const{
@@ -339,9 +347,25 @@ int32_t Runtime::text(int32_t id){
     // The spaceship challenges' menus: a title, then its reward line.
     const int planet=level_==5?0:level_==10?1:level_==15?2:-1;
     if(disc&&planet>=0){
-        for(int k=0;k<4;++k)if(disc->titles[planet][k]==id)challenge_case_=k;
-        if(id==disc->reward_line&&challenge_case_>=1&&challenge_case_<=3){
-            const int location=kChallengeLocations[planet][challenge_case_-1];
+        for(int k=0;k<4;++k)if(disc->titles[planet][k]==id){
+            challenge_case_=k;
+            // Its location, when it is still to be checked: its results name what it gives.
+            const int location=k==0?kStoryChallengeLocations[planet]:kChallengeLocations[planet][k-1];
+            won_location_=location_open(location)?location:-1;won_level_=level_;
+        }
+        // Its results after the first win: "You won X." for the bolts (or the story's coordinates).
+        if(won_location_>=0&&won_level_==level_&&((challenge_case_>=1&&id==disc->won_line)
+            ||(challenge_case_==0&&id==kCoordinatesDownloaded+kStoryCoordinates[planet]))){
+            const char* line=text_of(disc->won_line);
+            const char* number=line?std::strchr(line,'%'):nullptr;
+            const std::string name=location_reward(won_location_);
+            if(number&&!name.empty()){
+                if(const int32_t at=text_put(std::string(line,static_cast<size_t>(number-line))+name+"."))return at;
+            }
+        }
+        if(id==disc->reward_line&&challenge_case_>=0&&challenge_case_<=3){
+            // The first is the story's mission (Defeat Thug Ships, Destroy Defenses, Defeat Thug Fleet).
+            const int location=challenge_case_==0?kStoryChallengeLocations[planet]:kChallengeLocations[planet][challenge_case_-1];
             const char* line=text_of(id);
             const std::string name=location_open(location)?location_reward(location):"";
             if(line&&!name.empty()){
@@ -502,6 +526,11 @@ int Runtime::item_equip(int id){
 // unlock is that check; elsewhere a planet whose coordinates were received is on the map again.
 // The map's list of planets (the menu's order) is the game's own, never touched. A location's
 // level is its id's tens (APRac2's numbering; every PLANET_UNLOCK_TO_LOCATION_ID row has it so).
+// Whether a location's scene runs on this level: its id's tens, and for Maktar: Deactivate Jamming
+// Array (22, Barlow's coordinates) the Jamming Array (26), a level of its own the challenge is flown to.
+static bool scene_on(int location,int level){
+    return location/10==level||(location==22&&level==26);
+}
 void Runtime::coords_hold(int level){
     for(const auto& [planet,location]:planet_locations_){
         if(planet<0||planet>=32||!active_locations_.count(location))continue;
@@ -509,7 +538,7 @@ void Runtime::coords_hold(int level){
         int coords=0;
         for(const auto& entry:items_)
             if(entry.second.value("kind","")=="CoordData"&&entry.second.value("game_value",-1)==planet){coords=entry.first;break;}
-        if(location/10==level&&!journal.checks.count(location)){if(read8(on))write8(on,0);}
+        if(scene_on(location,level)&&!journal.checks.count(location)){if(read8(on))write8(on,0);}
         else if(!read8(on)&&coords&&count(coords))write8(on,1);
     }
 }
@@ -520,11 +549,56 @@ void Runtime::reward_trigger(uint32_t moby){
     if(!enabled_){trigger_(moby);return;}
     auto base=views_.size();
     for(const auto& [planet,location]:planet_locations_)
-        if(planet>=0&&planet<32&&active_locations_.count(location)&&location/10==level_&&!journal.checks.count(location))
+        if(planet>=0&&planet<32&&active_locations_.count(location)&&scene_on(location,level_)&&!journal.checks.count(location))
             view(address("unlocked_planets")+planet,0,location);
     try{trigger_(moby);}catch(...){restore_views(base);throw;}
     restore_views(base);
 }
+// Maktar's arena (as the item randomizer's): the controller (class 2905) puts the player who leaves
+// its challenge menu (Triangle, its states 6 and 7, the list) on the bridges' side once the Electrolyzer's challenge
+// is won (the story's byte 0x31, 0x1395E9), else by the taxi; the bridges need the Electrolyzer.
+// With that challenge won and no Electrolyzer, the byte reads 0 while the menu is open and can take
+// a Triangle (pressed within its 60 ticks), from that press until the player is out: by the taxi. A
+// Cross, Left or Right puts it back before the game reads it (the list's pick and moves read it too).
+static constexpr uint32_t kArenaWon=0x1395B8u+0x31u;
+int Runtime::arena_state(){
+    static openrac_moby mobys[2048];
+    if(!api_->moby_list)return -1;
+    const int n=std::min(api_->moby_list(mobys,2048),2048);
+    for(int k=0;k<n;++k)if(mobys[k].oclass==2905&&!(mobys[k].flags&OPENRAC_MOBY_DEAD))return static_cast<int>(mobys[k].state);
+    return -1;
+}
+void Runtime::arena_release(){
+    if(arena_held_>=0){if(!read8(kArenaWon))write8(kArenaWon,static_cast<uint8_t>(arena_held_));arena_held_=-1;}
+}
+void Runtime::arena_check(){
+    if(!enabled_||level_!=2||arena_ticks_-arena_triangle_>60||arena_ticks_-arena_cross_<=60){arena_release();return;}
+    const int state=arena_state();
+    if(state!=6&&state!=7){
+        arena_release();
+        if(arena_told_!=arena_triangle_&&state>1){status("ArchipelagoRAC2: Maktar's arena: Triangle, its controller in state "+std::to_string(state));arena_told_=arena_triangle_;}
+        return;
+    }
+    if(arena_held_>=0)return;
+    const uint8_t won=read8(kArenaWon);
+    bool owned=read8(address("inventory")+38)!=0;
+    for(auto& v:views_)if(v.address==address("inventory")+38)owned=v.real!=0;
+    if(maktar_hidden_)owned=maktar_real_!=0;
+    if(!won||owned)return;
+    arena_held_=won;write8(kArenaWon,0);
+    if(arena_told_!=arena_triangle_){status("ArchipelagoRAC2: Maktar's arena: no Electrolyzer, out by the taxi");arena_told_=arena_triangle_;}
+}
+void Runtime::arena_pad(const uint8_t* report,int size){
+    if(size<2)return;
+    const uint8_t buttons=report[1];
+    if(!(buttons&0x40)&&(arena_buttons_&0x40)){arena_cross_=arena_ticks_;arena_release();}
+    const bool moved=(~report[0]&0xA0&arena_moves_)!=0;
+    arena_moves_=report[0];
+    if(!(buttons&0x10)&&(arena_buttons_&0x10))arena_triangle_=arena_ticks_;
+    arena_buttons_=buttons;
+    if(moved)arena_release(); else arena_check(); // Left or Right, this tick: the list's moves
+}
+void Runtime::arena_restore(){++arena_ticks_;arena_check();}
 bool Runtime::planet_open(int planet)const{
     if(planet==level_)return true;
     for(int i=0;i<25;++i)if(read32(address("selectable_planets")+i*4)==planet)return true;
@@ -783,7 +857,25 @@ void Runtime::publish(){
         {"native_flags",enabled_?(1|(options_.value("free_challenge_selection",0)?2:0)|(options_.value("no_revisit_reward_change",0)?4:0)):0},{"level",level_}});
     if(journal.goal)bridge_.send(json{{"type","goal"},{"identity",identity_}});
 }
-void Runtime::tick(){openrac_play_status st{};st.size=sizeof st;if(api_->play_status(&st)==0)step(bridge_.snapshot(),st);}
+void Runtime::tick(){arena_restore();openrac_play_status st{};st.size=sizeof st;if(api_->play_status(&st)==0){step(bridge_.snapshot(),st);maktar_landing(st);}}
+// Maktar Nebula's level start (its hint controller, func_L02_00409D78) puts the hero by the bridges'
+// Electrolyzer puzzle in the level's first three frames when the Electrolyzer is owned, the puzzle not
+// done and the hero where the ship lands: in the game it is only won in the arena there. Received from
+// another location, it took the player from his ship at every landing. So while the level loads, and
+// for 30 ticks of play after, the Electrolyzer shows not owned; then it is the player's again.
+void Runtime::maktar_landing(const openrac_play_status& st){
+    const int from=maktar_from_;maktar_from_=st.level;
+    const uint32_t byte=address("inventory")+38;
+    auto release=[&]{if(!maktar_hidden_)return;maktar_hidden_=false;if(maktar_real_>read8(byte))write8(byte,maktar_real_);};
+    if(!enabled_||st.level!=2){release();return;}
+    if(!maktar_hidden_&&(from!=2||st.loads!=maktar_loads_)){
+        maktar_real_=read8(byte);maktar_ticks_=0;
+        if(maktar_real_){maktar_hidden_=true;write8(byte,0);
+            status("ArchipelagoRAC2: Maktar's landing: the Electrolyzer hidden from the bridges' puzzle start");}
+    }
+    maktar_loads_=st.loads;
+    if(maktar_hidden_&&st.phase==OPENRAC_PLAY_PLAYING&&++maktar_ticks_>=30)release();
+}
 void Runtime::step(const json& state,const openrac_play_status& st){
     try{
         ++frames_;if(error_)return;
