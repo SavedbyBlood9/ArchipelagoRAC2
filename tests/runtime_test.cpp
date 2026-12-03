@@ -75,6 +75,8 @@ int32_t original_text(int32_t id){
     else if(id==0x27BB||id==0x130D)std::snprintf(text,sizeof text,"\x12 Buy \x0cItem8\x08 for %%d bolts"); // Shady's prompt
     else if(id==0x27CF||id==0x1321)std::snprintf(text,sizeof text,"\x12 Buy transmission for %%d bolts."); // Notak's worker bots
     else if(id==0x27CE||id==0x1320)std::snprintf(text,sizeof text,"You need %%d bolts for the transmission.");
+    else if(id==0x27D8||id==0x132A)std::snprintf(text,sizeof text,"\x12 Buy telescreen transmission for %%d bolts"); // Smolg's seller
+    else if(id==0x27D7||id==0x1329)std::snprintf(text,sizeof text,"You need %%d bolts for telescreen transmission");
     else if(id==0x27D9||id==0x132B)std::snprintf(text,sizeof text,"You need %%d more \x0cItem55\x08 parts.");
     // The arenas' "You have earned" screens: the Electrolyzer (Maktar), the Gravity Boots, the Infiltrator.
     else if(id==0x2F46||id==0xE6B||id==0x2DDC)std::snprintf(text,sizeof text,"You have earned the \x0cItem38\x08");
@@ -203,7 +205,7 @@ int main(int argc,char** argv){
                   {"enable_bolt_multiplier",1},{"no_kill_reward_degradation",1},{"no_revisit_reward_change",1},
                   {"free_challenge_selection",1},{"first_person_mode_glitch_in_logic",3},
                   {"randomize_megacorp_vendor",1},{"randomize_gadgetron_vendor",1},
-                  {"openrac",{{"active_locations",{10,11,12,13,14,20,22,32,33,31,40,50,54,61,86,90,91,110,111,121,141,143,180,182,300,301}}}}};
+                  {"openrac",{{"active_locations",{10,11,12,13,14,20,22,32,33,31,40,50,54,61,86,90,91,110,111,121,141,143,172,180,182,300,301}}}}};
     const bool default_options=argc>2&&std::string(argv[2])=="--default-options";
     if(default_options){options["free_challenge_selection"]=0;options["no_revisit_reward_change"]=0;}
     json state={{"connected",true},{"synced",true},{"identity",identity},{"options",options},
@@ -306,6 +308,13 @@ int main(int argc,char** argv){
         lock_listed=false;raw[nibble]=0;std::memset(raw+lock,0,0x100);std::memcpy(raw+planet,&kept_planet,4);
         status.level=24;game.step(state,status);
     }
+    {   // The Thief beaten, the game flies to Tabora: on to the Ship Shack, once; from elsewhere, left so.
+        status.level=7;game.step(state,status);travel=-1;
+        status.level=8;game.step(state,status);require(travel==24);
+        travel=-1;game.step(state,status);require(travel==-1);
+        status.level=24;game.step(state,status);status.level=8;game.step(state,status);require(travel==-1);
+        status.level=24;game.step(state,status);
+    }
     {   // The texts of what a location gives, as its scouted item: another player's by the room's names,
         // this game's in the game's words.
         for(int item:{2,26,39}){memory[0x139568+item]=static_cast<uint8_t>(item);
@@ -359,6 +368,7 @@ int main(int argc,char** argv){
         state["scouts"]["182"]={{"item",77},{"location",182},{"player",2},{"item_name","Hookshot"},{"player_name","Friend"}};
         state["scouts"]["22"]={{"item",77},{"location",22},{"player",2},{"item_name","Hookshot"},{"player_name","Friend"}};
         state["scouts"]["110"]={{"item",77},{"location",110},{"player",2},{"item_name","Hookshot"},{"player_name","Friend"}};
+        state["scouts"]["172"]={{"item",77},{"location",172},{"player",2},{"item_name","Hookshot"},{"player_name","Friend"}};
         static const struct{const char* v;int dobbo,damosel,portal,race;uint32_t index;int terminal,bots;}ids[]={
             {"ntsc",0x27C6,0x27ED,0x27B0,0x2F7D,0x1B0904,0x27D2,0x27CF},{"pal",0x1318,0x133F,0x1302,0xEA2,0x1B0934,0x1324,0x1321},
             {"ntsc2",0x1318,0x133F,0x1302,0x2E13,0x1B08B4,0x1324,0x1321}};
@@ -369,6 +379,11 @@ int main(int argc,char** argv){
             // Notak's worker bots: the location's item in place of their "transmission".
             status.level=6;game.step(state,status);require(text_at(text(d.bots))=="\x12 Buy Item2 for %d bolts.");
             require(text_at(text(d.bots-1))=="You need %d bolts for Item2.");
+            // Smolg's telescreen transmission seller: the location's item in its place; elsewhere, the game's.
+            const int telescreen=d.bots==0x27CF?0x27D8:0x132A;
+            status.level=17;game.step(state,status);require(text_at(text(telescreen))=="\x12 Buy Hookshot (Friend) for %d bolts");
+            require(text_at(text(telescreen-1))=="You need %d bolts for Hookshot (Friend)");
+            status.level=6;game.step(state,status);require(text_at(text(telescreen))=="\x12 Buy telescreen transmission for %d bolts");
             status.level=18;game.step(state,status);require(text_at(text(d.damosel))==hex(d.damosel)+" - Reward: Hookshot (Friend)");
             status.level=2;game.step(state,status);require(text_at(text(d.portal))==hex(d.portal)+" - Reward: Hookshot (Friend)");
             status.level=24;game.step(state,status);require(text_at(text(d.portal))==hex(d.portal)); // elsewhere, the game's

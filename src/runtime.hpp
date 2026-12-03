@@ -80,6 +80,7 @@ private:
     void arena_check();
     // Joba's Infiltrator locks, open (the level's moby array as a giver's update in this load had it).
     void joba_locks(const openrac_play_status& st);
+    void thief_trip(const openrac_play_status& st);int thief_from_=-1;
     uint32_t moby_base_=0;unsigned moby_base_loads_=~0u;
     void arena_restore();
     void maktar_landing(const openrac_play_status& st);

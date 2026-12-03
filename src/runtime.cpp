@@ -276,17 +276,17 @@ namespace{
 // challenge's description (its menu draws no reward line before the first win, so the reward goes after it).
 struct TextDisc{const char* version;int reward_line;int titles[3][4];int race_reward;uint32_t race_index;int clank[3];int portal[2];int terminal[2];int bots[2];
     int shady[2];int hypnotist[3];int plumber[2];int trader[2];int arena_footer;int won_line;
-    int story_text[3];int arena_won[3];};
+    int story_text[3];int arena_won[3];int telescreen[2];};
 const TextDisc kTextDiscs[]={
     {"ntsc",0x2FE0,{{0x2FD6,0x2FD8,0x2FD7,0x2FDA},{0x2FE2,0x2FE3,0x2FE5,0x2FE6},{0x2FF4,0x2FF5,0x2FF6,0x2FF7}},
      0x2F7D,0x1B0904u,{0x27C6,0x27ED,0x27B4},{0x27B0,0x27CD},{0x27D1,0x27D2},{0x27CE,0x27CF},
-     {0x27BB,0x27BC},{0x27D9,0x27DA,0x27DB},{0x27D5,0x27D6},{0x27D3,0x27D4},0x2F3F,0x2FC6,{0x2FDB,0x2FE7,0x2FEF},{0x2F46,0x2F96,0x2F97}},
+     {0x27BB,0x27BC},{0x27D9,0x27DA,0x27DB},{0x27D5,0x27D6},{0x27D3,0x27D4},0x2F3F,0x2FC6,{0x2FDB,0x2FE7,0x2FEF},{0x2F46,0x2F96,0x2F97},{0x27D7,0x27D8}},
     {"pal",0xF04,{{0xEFA,0xEFC,0xEFB,0xEFE},{0xF06,0xF07,0xF09,0xF0A},{0xF18,0xF19,0xF1A,0xF1B}},
      0xEA2,0x1B0934u,{0x1318,0x133F,0x1306},{0x1302,0x131F},{0x1323,0x1324},{0x1320,0x1321},
-     {0x130D,0x130E},{0x132B,0x132C,0x132D},{0x1327,0x1328},{0x1325,0x1326},0xE64,0xEEB,{0xEFF,0xF0B,0xF13},{0xE6B,0xEBB,0xEBC}},
+     {0x130D,0x130E},{0x132B,0x132C,0x132D},{0x1327,0x1328},{0x1325,0x1326},0xE64,0xEEB,{0xEFF,0xF0B,0xF13},{0xE6B,0xEBB,0xEBC},{0x1329,0x132A}},
     {"ntsc2",0x2E76,{{0x2E6C,0x2E6E,0x2E6D,0x2E70},{0x2E78,0x2E79,0x2E7B,0x2E7C},{0x2E8A,0x2E8B,0x2E8C,0x2E8D}},
      0x2E13,0x1B08B4u,{0x1318,0x133F,0x1306},{0x1302,0x131F},{0x1323,0x1324},{0x1320,0x1321},
-     {0x130D,0x130E},{0x132B,0x132C,0x132D},{0x1327,0x1328},{0x1325,0x1326},0x2DD5,0x2E5C,{0x2E71,0x2E7D,0x2E85},{0x2DDC,0x2E2C,0x2E2D}},
+     {0x130D,0x130E},{0x132B,0x132C,0x132D},{0x1327,0x1328},{0x1325,0x1326},0x2DD5,0x2E5C,{0x2E71,0x2E7D,0x2E85},{0x2DDC,0x2E2C,0x2E2D},{0x1329,0x132A}},
 };
 // Each planet's three spaceship challenge locations: the menu's cases 1 to 3 (its first is the story's).
 const int kChallengeLocations[3][3]={{53,54,55},{102,103,104},{152,153,154}};
@@ -415,6 +415,8 @@ int32_t Runtime::text(int32_t id){
         else if((id==disc->terminal[0]||id==disc->terminal[1])&&level_==9)location=planet_location(10);
         // Notak's worker bots' door: pay them, they open it, and their scene gives Siberius's coordinates.
         else if((id==disc->bots[0]||id==disc->bots[1])&&level_==6)location=planet_location(7);
+        // Smolg's telescreen transmission seller: the purchase gives Damosel's coordinates (Smolg: Mutant Crab).
+        else if((id==disc->telescreen[0]||id==disc->telescreen[1])&&level_==17)location=planet_location(18);
         // The NPCs who sell or trade an item: Joba's Shady Salesman (the Levitator), Damosel's
         // Hypnotist (the Hypnomatic), Aranos Prison's plumber, Todano's Qwark Statuette trader.
         else if((id==disc->shady[0]||id==disc->shady[1])&&level_==11)location=item_location(8);
@@ -433,11 +435,12 @@ int32_t Runtime::text(int32_t id){
                 if(close&&id!=disc->hypnotist[0]){
                     if(const int32_t at=text_put(std::string(notice,static_cast<size_t>(open-notice+1))+name+close))return at;
                 }
-                // Notak's worker bots sell "transmission" (their scene's coordinates): the location's
-                // item in its place ("Buy Sheepinator for %d bolts.").
-                else if(id==disc->bots[0]||id==disc->bots[1]){
+                // Notak's worker bots sell "transmission" and Smolg's seller "telescreen transmission"
+                // (the coordinates): the location's item in its place ("Buy Sheepinator for %d bolts.").
+                else if(id==disc->bots[0]||id==disc->bots[1]||id==disc->telescreen[0]||id==disc->telescreen[1]){
                     std::string text=notice;
-                    std::size_t at=text.find("the transmission");size_t n=16;
+                    std::size_t at=text.find("telescreen transmission");size_t n=23;
+                    if(at==std::string::npos){at=text.find("the transmission");n=16;}
                     if(at==std::string::npos){at=text.find("transmission");n=12;}
                     if(at!=std::string::npos){if(const int32_t put=text_put(text.replace(at,n,name)))return put;}
                     else if(const int32_t put=text_put(text+" - Reward: "+name))return put;
@@ -966,6 +969,14 @@ void Runtime::maktar_landing(const openrac_play_status& st){
     maktar_loads_=st.loads;
     if(maktar_hidden_&&st.phase==OPENRAC_PLAY_PLAYING&&++maktar_ticks_>=30)release();
 }
+// The Thief beaten on Siberius (7), the game flies the hero to Tabora (8): on to the Ship Shack (24)
+// instead, Tabora's coordinates received or not. Only ticks in play count as the level before, so
+// Tabora's landing scene is not.
+void Runtime::thief_trip(const openrac_play_status& st){
+    if(!enabled_||st.phase!=OPENRAC_PLAY_PLAYING)return;
+    const int from=thief_from_;thief_from_=st.level;
+    if(st.level==8&&from==7)api_->play_travel(mod_,24);
+}
 void Runtime::step(const json& state,const openrac_play_status& st){
     try{
         ++frames_;if(error_)return;
@@ -1013,7 +1024,7 @@ void Runtime::step(const json& state,const openrac_play_status& st){
             for(int i=0;i<8;++i){int32_t slot=read32(address("quickselect")+i*4);
                 if((slot==30&&!count(115))||(slot==42&&!count(120)))write32(address("quickselect")+i*4,0);}
         }
-        joba_locks(st);
+        joba_locks(st);thief_trip(st);
         if((read32(address("controller_input"))&0xFFFF)==0x10F)api_->play_travel(mod_,24);
         if(frames_%120==0)publish();
     }catch(const std::exception& e){fault(e.what());throw;}
