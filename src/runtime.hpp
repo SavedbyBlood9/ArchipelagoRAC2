@@ -41,6 +41,7 @@ public:
     const std::vector<int>* text_giving_=nullptr;
     const char* text_of(int32_t id);
     int32_t text_put(const std::string& text);
+    int32_t text_put_long(const std::string& text);
     int32_t item_text_id(int item,int field)const;
     bool location_open(int location)const;
     std::string location_reward(int location);

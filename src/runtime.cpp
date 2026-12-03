@@ -271,19 +271,21 @@ void Runtime::elevator_put(const Elevator& e){
 namespace{
 // Per disc: the spaceship menus' reward line and titles; the hoverbike race menus' "Reward:" and
 // g_selected_race_index (Barlow's; its code is Joba's too); the Giant Clank pads' notices (Dobbo's,
-// Damosel's, the help one) and Maktar's portal to the Jamming Array's two.
+// Damosel's, the help one) and Maktar's portal to the Jamming Array's two; each planet's first
+// challenge's description (its menu draws no reward line before the first win, so the reward goes after it).
 struct TextDisc{const char* version;int reward_line;int titles[3][4];int race_reward;uint32_t race_index;int clank[3];int portal[2];int terminal[2];int bots[2];
-    int shady[2];int hypnotist[3];int plumber[2];int trader[2];int arena_footer;int won_line;};
+    int shady[2];int hypnotist[3];int plumber[2];int trader[2];int arena_footer;int won_line;
+    int story_text[3];};
 const TextDisc kTextDiscs[]={
     {"ntsc",0x2FE0,{{0x2FD6,0x2FD8,0x2FD7,0x2FDA},{0x2FE2,0x2FE3,0x2FE5,0x2FE6},{0x2FF4,0x2FF5,0x2FF6,0x2FF7}},
      0x2F7D,0x1B0904u,{0x27C6,0x27ED,0x27B4},{0x27B0,0x27CD},{0x27D1,0x27D2},{0x27CE,0x27CF},
-     {0x27BB,0x27BC},{0x27D9,0x27DA,0x27DB},{0x27D5,0x27D6},{0x27D3,0x27D4},0x2F3F,0x2FC6},
+     {0x27BB,0x27BC},{0x27D9,0x27DA,0x27DB},{0x27D5,0x27D6},{0x27D3,0x27D4},0x2F3F,0x2FC6,{0x2FDB,0x2FE7,0x2FEF}},
     {"pal",0xF04,{{0xEFA,0xEFC,0xEFB,0xEFE},{0xF06,0xF07,0xF09,0xF0A},{0xF18,0xF19,0xF1A,0xF1B}},
      0xEA2,0x1B0934u,{0x1318,0x133F,0x1306},{0x1302,0x131F},{0x1323,0x1324},{0x1320,0x1321},
-     {0x130D,0x130E},{0x132B,0x132C,0x132D},{0x1327,0x1328},{0x1325,0x1326},0xE64,0xEEB},
+     {0x130D,0x130E},{0x132B,0x132C,0x132D},{0x1327,0x1328},{0x1325,0x1326},0xE64,0xEEB,{0xEFF,0xF0B,0xF13}},
     {"ntsc2",0x2E76,{{0x2E6C,0x2E6E,0x2E6D,0x2E70},{0x2E78,0x2E79,0x2E7B,0x2E7C},{0x2E8A,0x2E8B,0x2E8C,0x2E8D}},
      0x2E13,0x1B08B4u,{0x1318,0x133F,0x1306},{0x1302,0x131F},{0x1323,0x1324},{0x1320,0x1321},
-     {0x130D,0x130E},{0x132B,0x132C,0x132D},{0x1327,0x1328},{0x1325,0x1326},0x2DD5,0x2E5C},
+     {0x130D,0x130E},{0x132B,0x132C,0x132D},{0x1327,0x1328},{0x1325,0x1326},0x2DD5,0x2E5C,{0x2E71,0x2E7D,0x2E85}},
 };
 // Each planet's three spaceship challenge locations: the menu's cases 1 to 3 (its first is the story's).
 const int kChallengeLocations[3][3]={{53,54,55},{102,103,104},{152,153,154}};
@@ -303,6 +305,17 @@ int32_t Runtime::text_put(const std::string& text){
     const int32_t at=text_game_(0x7F10+text_slot_);text_slot_=(text_slot_+1)%8;
     if(at==0)return 0;
     std::snprintf(reinterpret_cast<char*>(api_->memory+static_cast<uint32_t>(at)),96,"%s",text.c_str());
+    return at;
+}
+// A text longer than a slot, in two side by side: the port keeps its slots in one block
+// (host/options.c), which this checks by their addresses; where they are not, one slot's.
+int32_t Runtime::text_put_long(const std::string& text){
+    if(!text_game_)return 0;
+    if(text_slot_==7)text_slot_=0;
+    const int32_t at=text_game_(0x7F10+text_slot_),next=text_game_(0x7F10+text_slot_+1);
+    if(at==0||static_cast<uint32_t>(next)!=static_cast<uint32_t>(at)+96u)return text_put(text);
+    text_slot_=(text_slot_+2)%8;
+    std::snprintf(reinterpret_cast<char*>(api_->memory+static_cast<uint32_t>(at)),192,"%s",text.c_str());
     return at;
 }
 int32_t Runtime::item_text_id(int item,int field)const{
@@ -361,6 +374,19 @@ int32_t Runtime::text(int32_t id){
             const std::string name=location_reward(won_location_);
             if(number&&!name.empty()){
                 if(const int32_t at=text_put(std::string(line,static_cast<size_t>(number-line))+name+"."))return at;
+            }
+        }
+        // The first challenge's menu draws a reward line only for a replay's bolts, so before its first
+        // win its description says the reward, with the game's own "Reward: " in front.
+        if(id==disc->story_text[planet]){
+            const char* text=text_of(id);
+            const char* line=text_of(disc->reward_line);
+            const int location=kStoryChallengeLocations[planet];
+            const std::string name=location_open(location)?location_reward(location):"";
+            if(text&&line&&!name.empty()){
+                const char* number=std::strchr(line,'%');
+                const std::string out=std::string(text)+" "+std::string(line,number?static_cast<size_t>(number-line):0)+name;
+                if(const int32_t at=text_put_long(out))return at;
             }
         }
         if(id==disc->reward_line&&challenge_case_>=0&&challenge_case_<=3){

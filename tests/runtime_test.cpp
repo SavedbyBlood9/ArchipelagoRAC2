@@ -65,14 +65,16 @@ static int text_ring=0;
 int32_t original_text(int32_t id){
     uint8_t* raw=memory.data();
     if(id>=0x7F10&&id<0x7F18)return static_cast<int32_t>(kTextSlots+(id-0x7F10)*96);
-    char text[96];
-    if(id>=0x1000&&id<0x1000+56)std::snprintf(text,sizeof text,"Item%d",id-0x1000);
+    char text[128];
+    // Feltzin's first challenge's description: longer than a slot, as Hrugis Cloud's is.
+    if(id==0x2FDB||id==0xEFF||id==0x2E71)std::snprintf(text,sizeof text,"Story%0*d",110,0);
+    else if(id>=0x1000&&id<0x1000+56)std::snprintf(text,sizeof text,"Item%d",id-0x1000);
     else if(id==kPrompt)std::snprintf(text,sizeof text,"Buy the Item39 for %%d bolts?");
     else if(id==0x3000)std::snprintf(text,sizeof text,"Win the Item38"); // an arena challenge's title
     else if(id==0x2FE0||id==0xF04||id==0x2E76)std::snprintf(text,sizeof text,"Reward: %%d bolts");
     else std::snprintf(text,sizeof text,"T%X",static_cast<unsigned>(id));
     const uint32_t at=kTextBase+(text_ring++%16)*128;
-    std::snprintf(reinterpret_cast<char*>(raw+at),96,"%s",text);
+    std::snprintf(reinterpret_cast<char*>(raw+at),128,"%s",text);
     return static_cast<int32_t>(at);
 }
 uint32_t relocate_level(int,uint32_t a){return a;}
@@ -186,7 +188,7 @@ int main(int argc,char** argv){
                   {"enable_bolt_multiplier",1},{"no_kill_reward_degradation",1},{"no_revisit_reward_change",1},
                   {"free_challenge_selection",1},{"first_person_mode_glitch_in_logic",3},
                   {"randomize_megacorp_vendor",1},{"randomize_gadgetron_vendor",1},
-                  {"openrac",{{"active_locations",{10,11,12,13,14,20,22,32,33,31,40,54,61,86,90,91,110,111,121,141,143,180,182,300,301}}}}};
+                  {"openrac",{{"active_locations",{10,11,12,13,14,20,22,32,33,31,40,50,54,61,86,90,91,110,111,121,141,143,180,182,300,301}}}}};
     const bool default_options=argc>2&&std::string(argv[2])=="--default-options";
     if(default_options){options["free_challenge_selection"]=0;options["no_revisit_reward_change"]=0;}
     json state={{"connected",true},{"synced",true},{"identity",identity},{"options",options},
@@ -278,7 +280,8 @@ int main(int argc,char** argv){
             int32_t name=0x1000+item;std::memcpy(memory.at(0x239BA0+item*0xE0+8),&name,4);}
         state["scouts"]={{"301",{{"item",77},{"location",301},{"player",2},{"item_name","Hookshot"},{"player_name","Friend"}}},
                          {"40",{{"item",77},{"location",40},{"player",2},{"item_name","Hookshot"},{"player_name","Friend"}}},
-                         {"54",{{"item",1},{"location",54},{"player",1}}}};
+                         {"54",{{"item",1},{"location",54},{"player",1}}},
+                         {"50",{{"item",1},{"location",50},{"player",1}}}};
         game.step(state,status); // the scouts taken
         auto text=(int32_t(*)(int32_t))hooks.at("Text_ById");
         // A giver's sale (Barlow's inventor): its prompt names the location's item.
@@ -305,6 +308,14 @@ int main(int argc,char** argv){
         for(const auto& m:menu)if(disc_version==m.v){
             text(m.title);require(text_at(text(m.line))=="Reward: Item2");
             text(m.first);require(text_at(text(m.line))=="Reward: %d bolts");}
+        // Its first challenge (the story's, location 50): no reward line before its first win, so its
+        // description ends with the reward, in two slots for its length; the next texts leave it be.
+        static const struct{const char* v;int story,title,line;}story[]={{"ntsc",0x2FDB,0x2FD7,0x2FE0},
+            {"pal",0xEFF,0xEFB,0xF04},{"ntsc2",0x2E71,0x2E6D,0x2E76}};
+        for(const auto& m:story)if(disc_version==m.v){
+            char want[256];std::snprintf(want,sizeof want,"Story%0*d Reward: Item2",110,0);
+            const int32_t at=text(m.story);require(text_at(at)==want);
+            text(m.title);text(m.line);require(text_at(at)==want);}
         // The Giant Clank pads and Maktar's portal: their notice, then the reward; the first race on
         // Joba: its location's item before the bolts it pays.
         state["scouts"]["90"]={{"item",1},{"location",90},{"player",1}};
