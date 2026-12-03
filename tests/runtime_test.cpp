@@ -71,6 +71,8 @@ int32_t original_text(int32_t id){
     else if(id>=0x1000&&id<0x1000+56)std::snprintf(text,sizeof text,"Item%d",id-0x1000);
     else if(id==kPrompt)std::snprintf(text,sizeof text,"Buy the Item39 for %%d bolts?");
     else if(id==0x3000)std::snprintf(text,sizeof text,"Win the Item38"); // an arena challenge's title
+    else if(id==0x27BB||id==0x130D)std::snprintf(text,sizeof text,"\x12 Buy \x0cItem8\x08 for %%d bolts"); // Shady's prompt
+    else if(id==0x27D9||id==0x132B)std::snprintf(text,sizeof text,"You need %%d more \x0cItem55\x08 parts.");
     else if(id==0x2FE0||id==0xF04||id==0x2E76)std::snprintf(text,sizeof text,"Reward: %%d bolts");
     else std::snprintf(text,sizeof text,"T%X",static_cast<unsigned>(id));
     const uint32_t at=kTextBase+(text_ring++%16)*128;
@@ -332,22 +334,27 @@ int main(int argc,char** argv){
             {"ntsc2",0x1318,0x133F,0x1302,0x2E13,0x1B08B4,0x1324,0x1321}};
         auto hex=[](int id){char b[16];std::snprintf(b,sizeof b,"T%X",static_cast<unsigned>(id));return std::string(b);};
         for(const auto& d:ids)if(disc_version==d.v){
-            status.level=9;game.step(state,status);require(text_at(text(d.dobbo))==hex(d.dobbo)+" - Reward: Item2");
-            require(text_at(text(d.terminal))==hex(d.terminal)+" - Reward: Hookshot (Friend)"); // the Facility Terminal
-            status.level=6;game.step(state,status);require(text_at(text(d.bots))==hex(d.bots)+" - Reward: Item2"); // Notak's worker bots
-            status.level=18;game.step(state,status);require(text_at(text(d.damosel))==hex(d.damosel)+" - Reward: Hookshot (Friend)");
-            status.level=2;game.step(state,status);require(text_at(text(d.portal))==hex(d.portal)+" - Reward: Hookshot (Friend)");
+            status.level=9;game.step(state,status);require(text_at(text(d.dobbo))==hex(d.dobbo)+" - \x01Reward: Item2");
+            require(text_at(text(d.terminal))==hex(d.terminal)+" - \x01Reward: Hookshot (Friend)"); // the Facility Terminal
+            status.level=6;game.step(state,status);require(text_at(text(d.bots))==hex(d.bots)+" - \x01Reward: Item2"); // Notak's worker bots
+            status.level=18;game.step(state,status);require(text_at(text(d.damosel))==hex(d.damosel)+" - \x01Reward: Hookshot (Friend)");
+            status.level=2;game.step(state,status);require(text_at(text(d.portal))==hex(d.portal)+" - \x01Reward: Hookshot (Friend)");
             status.level=24;game.step(state,status);require(text_at(text(d.portal))==hex(d.portal)); // elsewhere, the game's
             // The NPCs who sell or trade an item: their prompts with the location's item after them.
             static const struct{const char* v;int shady,hypnotist,plumber,trader,footer;}npc[]={
                 {"ntsc",0x27BC,0x27DA,0x27D6,0x27D4,0x2F3F},{"pal",0x130E,0x132C,0x1328,0x1326,0xE64},
                 {"ntsc2",0x130E,0x132C,0x1328,0x1326,0x2DD5}};
             for(const auto& n:npc)if(disc_version==n.v){
-                const std::string friend_item=" - Reward: Hookshot (Friend)";
+                const std::string friend_item=" - \x01Reward: Hookshot (Friend)";
                 status.level=11;game.step(state,status);require(text_at(text(n.shady))==hex(n.shady)+friend_item);
                 status.level=18;game.step(state,status);require(text_at(text(n.hypnotist))==hex(n.hypnotist)+friend_item);
                 status.level=14;game.step(state,status);require(text_at(text(n.plumber))==hex(n.plumber)+friend_item);
                 status.level=12;game.step(state,status);require(text_at(text(n.trader))==hex(n.trader)+friend_item);
+                // A prompt naming its item in colour names the location's item there; the Hypnotist's
+                // count of parts keeps its item and has the reward after it.
+                const int buy=disc_version=="ntsc"?0x27BB:0x130D,parts=disc_version=="ntsc"?0x27D9:0x132B;
+                status.level=11;game.step(state,status);require(text_at(text(buy))=="\x12 Buy \x0cHookshot (Friend)\x08 for %d bolts");
+                status.level=18;game.step(state,status);require(text_at(text(parts))=="You need %d more \x0cItem55\x08 parts."+friend_item);
                 // Maktar's arena menu on screen: the Electrolyzer challenge's title names its location's item.
                 status.level=2;game.step(state,status);require(text_at(text(0x3000))=="Win the Item38");
                 text(n.footer);require(text_at(text(0x3000))=="Win the Hookshot (Friend)");

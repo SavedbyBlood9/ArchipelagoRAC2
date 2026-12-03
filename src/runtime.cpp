@@ -423,7 +423,19 @@ int32_t Runtime::text(int32_t id){
         if(location_open(location)){
             const std::string name=location_reward(location);
             const char* notice=text_of(id);
-            if(!name.empty()&&notice){if(const int32_t at=text_put(std::string(notice)+" - Reward: "+name))return at;}
+            if(!name.empty()&&notice){
+                // A prompt that names its item in colour ("Buy \x0cLevitator\x08 for %d bolts") names
+                // the reward there instead: the prompt's bar is one line, and the reward after it ran
+                // off its edge. Not the Hypnotist's count of parts ("You need %d more \x0cHypnomatic\x08 parts.").
+                const char* open=std::strchr(notice,'\x0c');
+                const char* close=open?std::strchr(open,'\x08'):nullptr;
+                if(close&&id!=disc->hypnotist[0]){
+                    if(const int32_t at=text_put(std::string(notice,static_cast<size_t>(open-notice+1))+name+close))return at;
+                }
+                // Else the reward after it, past the game's line break (\x01, as its own long notices
+                // have it: "You need %d bolts for \x01 the Captain Qwark action figure.").
+                else if(const int32_t at=text_put(std::string(notice)+" - \x01Reward: "+name))return at;
+            }
         }
         // The arenas' challenge menus: while one is on screen (its footer asked), a title naming
         // its location's item names the location's item instead (Maktar's Electrolyzer, Joba's
