@@ -188,6 +188,7 @@ int Runtime::count(int item)const{return static_cast<int>(std::count(journal.app
 void Runtime::view(uint32_t addr,uint8_t shown,int location){views_.push_back({addr,read8(addr),shown,location});write8(addr,shown);}
 void Runtime::restore_views(std::size_t base){for(auto i=views_.size();i>base;--i)write8(views_[i-1].address,views_[i-1].real);views_.resize(base);}
 void Runtime::giver(void(*original)(uint32_t),uint32_t moby,const std::vector<int>& items,bool parts,int mode){
+    if(api_->moby_slot_of){const int slot=api_->moby_slot_of(moby);if(slot>=0){moby_base_=moby-static_cast<uint32_t>(slot)*0x100;moby_base_loads_=loads_;}}
     if(!enabled_){original(moby);return;}
     auto base=views_.size();
     for(int item:items){auto found=item_locations_.find(item);if(found!=item_locations_.end())view(address("inventory")+item,journal.checks.count(found->second)?1:0,found->second);}
@@ -275,17 +276,17 @@ namespace{
 // challenge's description (its menu draws no reward line before the first win, so the reward goes after it).
 struct TextDisc{const char* version;int reward_line;int titles[3][4];int race_reward;uint32_t race_index;int clank[3];int portal[2];int terminal[2];int bots[2];
     int shady[2];int hypnotist[3];int plumber[2];int trader[2];int arena_footer;int won_line;
-    int story_text[3];};
+    int story_text[3];int arena_won[3];};
 const TextDisc kTextDiscs[]={
     {"ntsc",0x2FE0,{{0x2FD6,0x2FD8,0x2FD7,0x2FDA},{0x2FE2,0x2FE3,0x2FE5,0x2FE6},{0x2FF4,0x2FF5,0x2FF6,0x2FF7}},
      0x2F7D,0x1B0904u,{0x27C6,0x27ED,0x27B4},{0x27B0,0x27CD},{0x27D1,0x27D2},{0x27CE,0x27CF},
-     {0x27BB,0x27BC},{0x27D9,0x27DA,0x27DB},{0x27D5,0x27D6},{0x27D3,0x27D4},0x2F3F,0x2FC6,{0x2FDB,0x2FE7,0x2FEF}},
+     {0x27BB,0x27BC},{0x27D9,0x27DA,0x27DB},{0x27D5,0x27D6},{0x27D3,0x27D4},0x2F3F,0x2FC6,{0x2FDB,0x2FE7,0x2FEF},{0x2F46,0x2F96,0x2F97}},
     {"pal",0xF04,{{0xEFA,0xEFC,0xEFB,0xEFE},{0xF06,0xF07,0xF09,0xF0A},{0xF18,0xF19,0xF1A,0xF1B}},
      0xEA2,0x1B0934u,{0x1318,0x133F,0x1306},{0x1302,0x131F},{0x1323,0x1324},{0x1320,0x1321},
-     {0x130D,0x130E},{0x132B,0x132C,0x132D},{0x1327,0x1328},{0x1325,0x1326},0xE64,0xEEB,{0xEFF,0xF0B,0xF13}},
+     {0x130D,0x130E},{0x132B,0x132C,0x132D},{0x1327,0x1328},{0x1325,0x1326},0xE64,0xEEB,{0xEFF,0xF0B,0xF13},{0xE6B,0xEBB,0xEBC}},
     {"ntsc2",0x2E76,{{0x2E6C,0x2E6E,0x2E6D,0x2E70},{0x2E78,0x2E79,0x2E7B,0x2E7C},{0x2E8A,0x2E8B,0x2E8C,0x2E8D}},
      0x2E13,0x1B08B4u,{0x1318,0x133F,0x1306},{0x1302,0x131F},{0x1323,0x1324},{0x1320,0x1321},
-     {0x130D,0x130E},{0x132B,0x132C,0x132D},{0x1327,0x1328},{0x1325,0x1326},0x2DD5,0x2E5C,{0x2E71,0x2E7D,0x2E85}},
+     {0x130D,0x130E},{0x132B,0x132C,0x132D},{0x1327,0x1328},{0x1325,0x1326},0x2DD5,0x2E5C,{0x2E71,0x2E7D,0x2E85},{0x2DDC,0x2E2C,0x2E2D}},
 };
 // Each planet's three spaceship challenge locations: the menu's cases 1 to 3 (its first is the story's).
 const int kChallengeLocations[3][3]={{53,54,55},{102,103,104},{152,153,154}};
@@ -432,9 +433,35 @@ int32_t Runtime::text(int32_t id){
                 if(close&&id!=disc->hypnotist[0]){
                     if(const int32_t at=text_put(std::string(notice,static_cast<size_t>(open-notice+1))+name+close))return at;
                 }
-                // Else the reward after it, past the game's line break (\x01, as its own long notices
-                // have it: "You need %d bolts for \x01 the Captain Qwark action figure.").
-                else if(const int32_t at=text_put(std::string(notice)+" - \x01Reward: "+name))return at;
+                // Notak's worker bots sell "transmission" (their scene's coordinates): the location's
+                // item in its place ("Buy Sheepinator for %d bolts.").
+                else if(id==disc->bots[0]||id==disc->bots[1]){
+                    std::string text=notice;
+                    std::size_t at=text.find("the transmission");size_t n=16;
+                    if(at==std::string::npos){at=text.find("transmission");n=12;}
+                    if(at!=std::string::npos){if(const int32_t put=text_put(text.replace(at,n,name)))return put;}
+                    else if(const int32_t put=text_put(text+" - Reward: "+name))return put;
+                }
+                // Else the reward after it (the bar is one line: the game's \x01 there is no line break).
+                else if(const int32_t at=text_put(std::string(notice)+" - Reward: "+name))return at;
+            }
+        }
+        // The arenas' "You have earned the <Gravity Boots>" screens, in the item's colour, at the win
+        // (the location checked by then): the location's item there (Maktar's Electrolyzer, Joba's
+        // Gravity Boots and Infiltrator).
+        if(level_==2||level_==11){
+            static const int kWonItems[3]={38,19,51};
+            for(int k=0;k<3;++k){
+                if(id!=disc->arena_won[k]||(k==0)!=(level_==2))continue;
+                const int location=item_location(kWonItems[k]);
+                const char* text=text_of(id);
+                const char* open=text?std::strchr(text,'\x0c'):nullptr;
+                const char* close=open?std::strchr(open,'\x08'):nullptr;
+                const std::string name=location>=0&&active_locations_.count(location)?location_reward(location):"";
+                if(close&&!name.empty()){
+                    if(const int32_t at=text_put(std::string(text,static_cast<size_t>(open-text+1))+name+close))return at;
+                }
+                break;
             }
         }
         // The arenas' challenge menus: while one is on screen (its footer asked), a title naming
@@ -591,6 +618,31 @@ void Runtime::reward_trigger(uint32_t moby){
             view(address("unlocked_planets")+planet,0,location);
     try{trigger_(moby);}catch(...){restore_views(base);throw;}
     restore_views(base);
+}
+// Joba's Infiltrator locks (class 0xB29, infiltrator_lock_update), as the item randomizer's: the one by
+// the arena's way out raises its force field after the Cage Match, and the Infiltrator may be anywhere.
+// Each lock's byte of the nibble table (by its spawn id / 2 + the map << 10, as the lock reads it) is
+// marked solved, as the lock marks it when its puzzle is won: from its first update (state 0) the lock
+// is open (state 8) and its children (the field) off. A lock that took its first update unsolved and
+// waits for the player (state 1) is put back to state 0, to open now.
+void Runtime::joba_locks(const openrac_play_status& st){
+    static openrac_moby mobys[2048];
+    if(!enabled_||st.level!=11||st.phase!=OPENRAC_PLAY_PLAYING||!api_->moby_list)return;
+    const bool base_known=moby_base_!=0&&moby_base_loads_==st.loads&&api_->moby_slot_of;
+    const int n=std::min(api_->moby_list(mobys,2048),2048);
+    for(int k=0;k<n;++k){
+        if(mobys[k].oclass!=0xB29||(mobys[k].flags&OPENRAC_MOBY_DEAD))continue;
+        const uint32_t lock=moby_base_+static_cast<uint32_t>(mobys[k].slot)*0x100;
+        const bool at_lock=base_known&&api_->moby_slot_of(lock)==mobys[k].slot;
+        int uid=-1;
+        if(at_lock){int16_t id;std::memcpy(&id,api_->memory+lock+0xB2,2);uid=id;}
+        else if(api_->api_minor>=35&&api_->moby_uid)uid=api_->moby_uid(mobys[k].slot);
+        if(uid<0)continue;
+        uint8_t& nibble=api_->memory[memory_address(address("enemy_kill_count_table"))+(uid>>1)+(read32(address("current_planet"))<<10)];
+        const unsigned solved=(uid&1)?(nibble>>4)&7u:nibble&7u;
+        if(!solved){nibble=static_cast<uint8_t>(nibble+((uid&1)?0x10:0x01));status("ArchipelagoRAC2: Joba's Infiltrator lock "+std::to_string(uid)+" marked open");}
+        if(at_lock&&api_->memory[lock+0x20]==1)api_->memory[lock+0x20]=0;
+    }
 }
 // Maktar's arena (as the item randomizer's): the controller (class 2905) puts the player who leaves
 // its challenge menu (Triangle, its states 6 and 7, the list) on the bridges' side once the Electrolyzer's challenge
@@ -961,6 +1013,7 @@ void Runtime::step(const json& state,const openrac_play_status& st){
             for(int i=0;i<8;++i){int32_t slot=read32(address("quickselect")+i*4);
                 if((slot==30&&!count(115))||(slot==42&&!count(120)))write32(address("quickselect")+i*4,0);}
         }
+        joba_locks(st);
         if((read32(address("controller_input"))&0xFFFF)==0x10F)api_->play_travel(mod_,24);
         if(frames_%120==0)publish();
     }catch(const std::exception& e){fault(e.what());throw;}

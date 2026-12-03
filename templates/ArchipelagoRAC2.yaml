@@ -21,7 +21,7 @@
 name: Player{number}
 game: Ratchet & Clank 2
 requires:
-  version: 0.6.11 # Minimum version for the OpenRAC-derived APWorld.
+  version: 0.6.13 # Minimum version for the OpenRAC-derived APWorld.
 
 Ratchet & Clank 2:
   # Game Options

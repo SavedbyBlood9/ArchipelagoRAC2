@@ -5,6 +5,7 @@
 #include <map>
 #include <vector>
 #include "runtime.hpp"
+#include "disc.hpp"
 using rac2ap::json;
 static bool pal_fixture=false,ntsc2_fixture=false;
 // Independent fixture offsets, checked against OpenRAC's PAL and USA v2.00 resident-data maps
@@ -72,7 +73,13 @@ int32_t original_text(int32_t id){
     else if(id==kPrompt)std::snprintf(text,sizeof text,"Buy the Item39 for %%d bolts?");
     else if(id==0x3000)std::snprintf(text,sizeof text,"Win the Item38"); // an arena challenge's title
     else if(id==0x27BB||id==0x130D)std::snprintf(text,sizeof text,"\x12 Buy \x0cItem8\x08 for %%d bolts"); // Shady's prompt
+    else if(id==0x27CF||id==0x1321)std::snprintf(text,sizeof text,"\x12 Buy transmission for %%d bolts."); // Notak's worker bots
+    else if(id==0x27CE||id==0x1320)std::snprintf(text,sizeof text,"You need %%d bolts for the transmission.");
     else if(id==0x27D9||id==0x132B)std::snprintf(text,sizeof text,"You need %%d more \x0cItem55\x08 parts.");
+    // The arenas' "You have earned" screens: the Electrolyzer (Maktar), the Gravity Boots, the Infiltrator.
+    else if(id==0x2F46||id==0xE6B||id==0x2DDC)std::snprintf(text,sizeof text,"You have earned the \x0cItem38\x08");
+    else if(id==0x2F96||id==0xEBB||id==0x2E2C)std::snprintf(text,sizeof text,"You have earned the \x0cItem19\x08");
+    else if(id==0x2F97||id==0xEBC||id==0x2E2D)std::snprintf(text,sizeof text,"You have earned the \x0cItem51\x08");
     else if(id==0x2FE0||id==0xF04||id==0x2E76)std::snprintf(text,sizeof text,"Reward: %%d bolts");
     else std::snprintf(text,sizeof text,"T%X",static_cast<unsigned>(id));
     const uint32_t at=kTextBase+(text_ring++%16)*128;
@@ -141,7 +148,13 @@ int decision(uint32_t kind,int original,int alternate,int index=0){
 uint32_t save_get(openrac_mod*,void* out,uint32_t size){if(out&&size>=metadata.size())std::memcpy(out,metadata.data(),metadata.size());return static_cast<uint32_t>(metadata.size());}
 int save_set(openrac_mod*,const void* bytes,uint32_t size){metadata.assign(static_cast<const char*>(bytes),size);return 0;}
 int go(openrac_mod*,int level){travel=level;return 0;}
-int mobys(openrac_moby* out,int){if(!victory)return 0;out[0].key=197;out[0].state=0x11;return 1;}
+// Joba's Infiltrator lock (class 0xB29) in this slot while lock_listed; its state is its byte at +0x20.
+constexpr uint32_t kLockSlot=12;
+static bool lock_listed=false;
+int mobys(openrac_moby* out,int){
+    if(lock_listed){out[0]=openrac_moby{};out[0].size=sizeof out[0];out[0].slot=kLockSlot;out[0].key=kLockSlot;
+        out[0].oclass=0xB29;out[0].state=memory[0x2C0000+kLockSlot*0x100+0x20];return 1;}
+    if(!victory)return 0;out[0].key=197;out[0].state=0x11;return 1;}
 void npc_pickup(uint32_t){
     require(memory[0x1A7AF8+36]==0); // Received elsewhere does not consume this location.
     ((void(*)(int32_t))hooks.at("Item_Give"))(36);
@@ -276,6 +289,23 @@ int main(int argc,char** argv){
         require(raw[kElevator+0x20]==2); // received, the location not checked: up too
         memory[0x1A7AF8+39]=0;
     }
+    {   // Joba's Infiltrator locks: marked solved in their nibble (an odd spawn id's the high half), and a
+        // lock waiting for the player (state 1) put back to its first update, to open; elsewhere, none.
+        uint8_t* raw=memory.data();
+        const uint32_t lock=kMobys+kLockSlot*0x100;int16_t uid=77;std::memcpy(raw+lock+0xB2,&uid,2);
+        const uint32_t planet=rac2ap::disc_address(disc_version,0x1A79F0u);int32_t joba=11,kept_planet;std::memcpy(&kept_planet,raw+planet,4);std::memcpy(raw+planet,&joba,4);
+        const uint32_t nibble=rac2ap::disc_address(disc_version,0x19B4A8u)+(77>>1)+(11<<10);
+        lock_listed=true;raw[nibble]=0x05;raw[lock+0x20]=1;
+        status.level=6;game.step(state,status);require(raw[nibble]==0x05&&raw[lock+0x20]==1); // elsewhere
+        status.level=11;game.step(state,status);
+        game.giver([](uint32_t){},kMobys+3*0x100,{}); // a giver's update this load: the mobys' array
+        game.step(state,status);require(raw[nibble]==0x15&&raw[lock+0x20]==0);
+        raw[lock+0x20]=8;game.step(state,status);require(raw[nibble]==0x15&&raw[lock+0x20]==8); // open: left so
+        raw[nibble]=0x05;raw[lock+0x20]=4;game.step(state,status);
+        require(raw[nibble]==0x15&&raw[lock+0x20]==4); // mid-puzzle: solved, not put back
+        lock_listed=false;raw[nibble]=0;std::memset(raw+lock,0,0x100);std::memcpy(raw+planet,&kept_planet,4);
+        status.level=24;game.step(state,status);
+    }
     {   // The texts of what a location gives, as its scouted item: another player's by the room's names,
         // this game's in the game's words.
         for(int item:{2,26,39}){memory[0x139568+item]=static_cast<uint8_t>(item);
@@ -334,18 +364,20 @@ int main(int argc,char** argv){
             {"ntsc2",0x1318,0x133F,0x1302,0x2E13,0x1B08B4,0x1324,0x1321}};
         auto hex=[](int id){char b[16];std::snprintf(b,sizeof b,"T%X",static_cast<unsigned>(id));return std::string(b);};
         for(const auto& d:ids)if(disc_version==d.v){
-            status.level=9;game.step(state,status);require(text_at(text(d.dobbo))==hex(d.dobbo)+" - \x01Reward: Item2");
-            require(text_at(text(d.terminal))==hex(d.terminal)+" - \x01Reward: Hookshot (Friend)"); // the Facility Terminal
-            status.level=6;game.step(state,status);require(text_at(text(d.bots))==hex(d.bots)+" - \x01Reward: Item2"); // Notak's worker bots
-            status.level=18;game.step(state,status);require(text_at(text(d.damosel))==hex(d.damosel)+" - \x01Reward: Hookshot (Friend)");
-            status.level=2;game.step(state,status);require(text_at(text(d.portal))==hex(d.portal)+" - \x01Reward: Hookshot (Friend)");
+            status.level=9;game.step(state,status);require(text_at(text(d.dobbo))==hex(d.dobbo)+" - Reward: Item2");
+            require(text_at(text(d.terminal))==hex(d.terminal)+" - Reward: Hookshot (Friend)"); // the Facility Terminal
+            // Notak's worker bots: the location's item in place of their "transmission".
+            status.level=6;game.step(state,status);require(text_at(text(d.bots))=="\x12 Buy Item2 for %d bolts.");
+            require(text_at(text(d.bots-1))=="You need %d bolts for Item2.");
+            status.level=18;game.step(state,status);require(text_at(text(d.damosel))==hex(d.damosel)+" - Reward: Hookshot (Friend)");
+            status.level=2;game.step(state,status);require(text_at(text(d.portal))==hex(d.portal)+" - Reward: Hookshot (Friend)");
             status.level=24;game.step(state,status);require(text_at(text(d.portal))==hex(d.portal)); // elsewhere, the game's
             // The NPCs who sell or trade an item: their prompts with the location's item after them.
             static const struct{const char* v;int shady,hypnotist,plumber,trader,footer;}npc[]={
                 {"ntsc",0x27BC,0x27DA,0x27D6,0x27D4,0x2F3F},{"pal",0x130E,0x132C,0x1328,0x1326,0xE64},
                 {"ntsc2",0x130E,0x132C,0x1328,0x1326,0x2DD5}};
             for(const auto& n:npc)if(disc_version==n.v){
-                const std::string friend_item=" - \x01Reward: Hookshot (Friend)";
+                const std::string friend_item=" - Reward: Hookshot (Friend)";
                 status.level=11;game.step(state,status);require(text_at(text(n.shady))==hex(n.shady)+friend_item);
                 status.level=18;game.step(state,status);require(text_at(text(n.hypnotist))==hex(n.hypnotist)+friend_item);
                 status.level=14;game.step(state,status);require(text_at(text(n.plumber))==hex(n.plumber)+friend_item);
@@ -358,6 +390,17 @@ int main(int argc,char** argv){
                 // Maktar's arena menu on screen: the Electrolyzer challenge's title names its location's item.
                 status.level=2;game.step(state,status);require(text_at(text(0x3000))=="Win the Item38");
                 text(n.footer);require(text_at(text(0x3000))=="Win the Hookshot (Friend)");
+                // The arenas' "You have earned" screens: the location's item in the colour's place, the
+                // location checked by then too; one not active (Joba's Gravity Boots here), the game's.
+                const int won_electrolyzer=disc_version=="ntsc"?0x2F46:disc_version=="pal"?0xE6B:0x2DDC;
+                const int won_boots=disc_version=="ntsc"?0x2F96:disc_version=="pal"?0xEBB:0x2E2C;
+                require(text_at(text(won_electrolyzer))=="You have earned the \x0cHookshot (Friend)\x08");
+                const bool had20=game.journal.checks.count(20)!=0;game.journal.checks.insert(20);
+                require(text_at(text(won_electrolyzer))=="You have earned the \x0cHookshot (Friend)\x08");
+                if(!had20)game.journal.checks.erase(20);
+                status.level=11;game.step(state,status);
+                require(text_at(text(won_electrolyzer))=="You have earned the \x0cItem38\x08"); // Maktar's, on Joba
+                require(text_at(text(won_boots))=="You have earned the \x0cItem19\x08");
             }
             status.level=11;game.step(state,status);int32_t first=0,second=1;
             std::memcpy(memory.data()+d.index,&first,4);require(text_at(text(d.race))==hex(d.race)+" Hookshot (Friend) +");
