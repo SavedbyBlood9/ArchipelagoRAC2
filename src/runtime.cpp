@@ -276,17 +276,17 @@ namespace{
 // challenge's description (its menu draws no reward line before the first win, so the reward goes after it).
 struct TextDisc{const char* version;int reward_line;int titles[3][4];int race_reward;uint32_t race_index;int clank[3];int portal[2];int terminal[2];int bots[2];
     int shady[2];int hypnotist[3];int plumber[2];int trader[2];int arena_footer;int won_line;
-    int story_text[3];int arena_won[3];int telescreen[2];};
+    int story_text[3];int arena_won[3];int telescreen[2];int mystic[2];};
 const TextDisc kTextDiscs[]={
     {"ntsc",0x2FE0,{{0x2FD6,0x2FD8,0x2FD7,0x2FDA},{0x2FE2,0x2FE3,0x2FE5,0x2FE6},{0x2FF4,0x2FF5,0x2FF6,0x2FF7}},
      0x2F7D,0x1B0904u,{0x27C6,0x27ED,0x27B4},{0x27B0,0x27CD},{0x27D1,0x27D2},{0x27CE,0x27CF},
-     {0x27BB,0x27BC},{0x27D9,0x27DA,0x27DB},{0x27D5,0x27D6},{0x27D3,0x27D4},0x2F3F,0x2FC6,{0x2FDB,0x2FE7,0x2FEF},{0x2F46,0x2F96,0x2F97},{0x27D7,0x27D8}},
+     {0x27BB,0x27BC},{0x27D9,0x27DA,0x27DB},{0x27D5,0x27D6},{0x27D3,0x27D4},0x2F3F,0x2FC6,{0x2FDB,0x2FE7,0x2FEF},{0x2F46,0x2F96,0x2F97},{0x27D7,0x27D8},{0x27DE,0x27DF}},
     {"pal",0xF04,{{0xEFA,0xEFC,0xEFB,0xEFE},{0xF06,0xF07,0xF09,0xF0A},{0xF18,0xF19,0xF1A,0xF1B}},
      0xEA2,0x1B0934u,{0x1318,0x133F,0x1306},{0x1302,0x131F},{0x1323,0x1324},{0x1320,0x1321},
-     {0x130D,0x130E},{0x132B,0x132C,0x132D},{0x1327,0x1328},{0x1325,0x1326},0xE64,0xEEB,{0xEFF,0xF0B,0xF13},{0xE6B,0xEBB,0xEBC},{0x1329,0x132A}},
+     {0x130D,0x130E},{0x132B,0x132C,0x132D},{0x1327,0x1328},{0x1325,0x1326},0xE64,0xEEB,{0xEFF,0xF0B,0xF13},{0xE6B,0xEBB,0xEBC},{0x1329,0x132A},{0x1330,0x1331}},
     {"ntsc2",0x2E76,{{0x2E6C,0x2E6E,0x2E6D,0x2E70},{0x2E78,0x2E79,0x2E7B,0x2E7C},{0x2E8A,0x2E8B,0x2E8C,0x2E8D}},
      0x2E13,0x1B08B4u,{0x1318,0x133F,0x1306},{0x1302,0x131F},{0x1323,0x1324},{0x1320,0x1321},
-     {0x130D,0x130E},{0x132B,0x132C,0x132D},{0x1327,0x1328},{0x1325,0x1326},0x2DD5,0x2E5C,{0x2E71,0x2E7D,0x2E85},{0x2DDC,0x2E2C,0x2E2D},{0x1329,0x132A}},
+     {0x130D,0x130E},{0x132B,0x132C,0x132D},{0x1327,0x1328},{0x1325,0x1326},0x2DD5,0x2E5C,{0x2E71,0x2E7D,0x2E85},{0x2DDC,0x2E2C,0x2E2D},{0x1329,0x132A},{0x1330,0x1331}},
 };
 // Each planet's three spaceship challenge locations: the menu's cases 1 to 3 (its first is the story's).
 const int kChallengeLocations[3][3]={{53,54,55},{102,103,104},{152,153,154}};
@@ -417,6 +417,8 @@ int32_t Runtime::text(int32_t id){
         else if((id==disc->bots[0]||id==disc->bots[1])&&level_==6)location=planet_location(7);
         // Smolg's telescreen transmission seller: the purchase gives Damosel's coordinates (Smolg: Mutant Crab).
         else if((id==disc->telescreen[0]||id==disc->telescreen[1])&&level_==17)location=planet_location(18);
+        // Grelbin's Mystic: 16 moonstones for his Hypnomatic Part (Grelbin: Mystic More Moonstones).
+        else if((id==disc->mystic[0]||id==disc->mystic[1])&&level_==19)location=191;
         // The NPCs who sell or trade an item: Joba's Shady Salesman (the Levitator), Damosel's
         // Hypnotist (the Hypnomatic), Aranos Prison's plumber, Todano's Qwark Statuette trader.
         else if((id==disc->shady[0]||id==disc->shady[1])&&level_==11)location=item_location(8);
@@ -427,20 +429,38 @@ int32_t Runtime::text(int32_t id){
             const std::string name=location_reward(location);
             const char* notice=text_of(id);
             if(!name.empty()&&notice){
+                // Grelbin's Mystic trades moonstones "for the \x0cHypnomatic\x08 part": the location's item
+                // in its place, in colour ("You need 16 \x0cMoonstones\x08 for \x0cSheepinator\x08.").
+                if(id==disc->mystic[0]||id==disc->mystic[1]){
+                    std::string text=notice;
+                    for(const char* word:{"the \x0cHypnomatic\x08 part","\x0cHypnomatic\x08 part"}){
+                        const std::size_t at=text.find(word);
+                        if(at==std::string::npos)continue;
+                        if(const int32_t put=text_put(text.replace(at,std::strlen(word),"\x0c"+name+"\x08")))return put;
+                        break;
+                    }
+                }
                 // A prompt that names its item in colour ("Buy \x0cLevitator\x08 for %d bolts") names
                 // the reward there instead: the prompt's bar is one line, and the reward after it ran
-                // off its edge. Not the Hypnotist's count of parts ("You need %d more \x0cHypnomatic\x08 parts.").
+                // off its edge. The Hypnotist's count of parts ("You need %d more \x0cHypnomatic\x08 parts.")
+                // says what the parts are for: "You need %d more parts for \x0cSheepinator\x08.", which fits.
                 const char* open=std::strchr(notice,'\x0c');
                 const char* close=open?std::strchr(open,'\x08'):nullptr;
-                if(close&&id!=disc->hypnotist[0]){
+                if(close&&id==disc->hypnotist[0]){
+                    if(const int32_t at=text_put(std::string(notice,static_cast<size_t>(open-notice))+"parts for \x0c"+name+"\x08."))return at;
+                }
+                else if(close){
                     if(const int32_t at=text_put(std::string(notice,static_cast<size_t>(open-notice+1))+name+close))return at;
                 }
-                // Notak's worker bots sell "transmission" and Smolg's seller "telescreen transmission"
-                // (the coordinates): the location's item in its place ("Buy Sheepinator for %d bolts.").
-                else if(id==disc->bots[0]||id==disc->bots[1]||id==disc->telescreen[0]||id==disc->telescreen[1]){
+                // Notak's worker bots sell "transmission", Smolg's seller "telescreen transmission" (the
+                // coordinates) and Aranos Prison's plumber the "Captain Qwark action figure": the
+                // location's item in its place ("Buy Sheepinator for %d bolts.").
+                else if(id==disc->bots[0]||id==disc->bots[1]||id==disc->telescreen[0]||id==disc->telescreen[1]
+                        ||id==disc->plumber[0]||id==disc->plumber[1]){
                     std::string text=notice;
-                    std::size_t at=text.find("telescreen transmission");size_t n=23;
-                    if(at==std::string::npos){at=text.find("the transmission");n=16;}
+                    std::size_t at=std::string::npos;size_t n=0;
+                    for(const char* word:{"\x01 the Captain Qwark action figure","Captain Qwark action figure","telescreen transmission","the transmission"})
+                        if(at==std::string::npos&&(at=text.find(word))!=std::string::npos)n=std::strlen(word);
                     if(at==std::string::npos){at=text.find("transmission");n=12;}
                     if(at!=std::string::npos){if(const int32_t put=text_put(text.replace(at,n,name)))return put;}
                     else if(const int32_t put=text_put(text+" - Reward: "+name))return put;
@@ -448,6 +468,13 @@ int32_t Runtime::text(int32_t id){
                 // Else the reward after it (the bar is one line: the game's \x01 there is no line break).
                 else if(const int32_t at=text_put(std::string(notice)+" - Reward: "+name))return at;
             }
+        }
+        // The game's "You got the <Dynamo>!" (an item, a part, a platinum bolt, a boost got): the item
+        // of the location it was got at, in the item's colour.
+        if(const char* got=text_of(id)){
+            const int location=got_location(got);
+            const std::string name=location>=0?location_reward(location):"";
+            if(!name.empty()){if(const int32_t at=text_put("You got \x0c"+name+"\x08!"))return at;}
         }
         // The arenas' "You have earned the <Gravity Boots>" screens, in the item's colour, at the win
         // (the location checked by then): the location's item there (Maktar's Electrolyzer, Joba's
@@ -560,6 +587,7 @@ void Runtime::serialize(uint32_t out){
 }
 void Runtime::check(int location){
     if(!active_locations_.count(location))return;
+    got_here_.insert(location); // its "You got ..." names its item (got_location)
     if(journal.check(location,active_locations_)){checkpoint();publish();status("ArchipelagoRAC2 location checked: "+std::to_string(location));}
     for(const auto& item:item_locations_)if(item.second==location)write8(address("secondary_inventory")+item.first,1);
 }
@@ -930,8 +958,14 @@ void Runtime::receive(const json& state){
 }
 void Runtime::scan(){
     for(const auto& pair:std::vector<std::pair<const char*,const char*>>{{"PLAT_BOLT_OFFSET_TO_LOCATION_ID","platinum_bolt_table"},{"NANOTECH_OFFSET_TO_LOCATION_ID","nanotech_boost_table"}})
-        for(auto& row:data_["check_maps"][pair.first])if(read8(address(pair.second)+row["game_value"].get<int>()))check(row["location_id"]);
-    for(auto& row:data_["direct_checks"]){if(row["vendor"].get<bool>())continue;if(read8(row["address"]))check(row["location"]);}
+        for(auto& row:data_["check_maps"][pair.first])if(read8(address(pair.second)+row["game_value"].get<int>())){
+            const int location=row["location_id"].get<int>();
+            if(!journal.checks.count(location))(std::string(pair.second)=="platinum_bolt_table"?got_bolt_:got_boost_)=location;
+            check(location);
+        }
+    for(auto& row:data_["direct_checks"]){if(row["vendor"].get<bool>())continue;
+        const int location=row["location"].get<int>();if(location==171||location==181||location==191)continue; // parts_tick
+        if(read8(row["address"]))check(location);}
     if(level_==3){for(int item:{2,3,20}){
         if(read8(address("inventory")+item)){
             int apid=0;for(auto& entry:items_)if(entry.second.value("game_value",-1)==item&&entry.second["kind"]=="EquipmentData")apid=entry.first;
@@ -969,6 +1003,44 @@ void Runtime::maktar_landing(const openrac_play_status& st){
     maktar_loads_=st.loads;
     if(maktar_hidden_&&st.phase==OPENRAC_PLAY_PLAYING&&++maktar_ticks_>=30)release();
 }
+// The Hypnomatic Parts' bytes (hypnomatic_part1..3) are what the gadgets menu ("Hypnomatic: 1/3
+// Parts") and the Hypnotist read: the parts received, the first ones on. On a part's level, while its
+// location (Smolg's 171, Damosel's 181, Grelbin's 191) is active and not checked, its byte is off so
+// its pickup is there, and the byte turned on there (the pickup picked up) is that location checked.
+static const struct{int location,level;const char* key;}kParts[3]={
+    {171,17,"hypnomatic_part1"},{181,18,"hypnomatic_part2"},{191,19,"hypnomatic_part3"}};
+void Runtime::parts_tick(const openrac_play_status& st){
+    if(!enabled_){parts_level_=-1;return;}
+    const bool playing=st.phase==OPENRAC_PLAY_PLAYING||st.phase==OPENRAC_PLAY_SCENE;
+    const bool same=playing&&parts_playing_&&st.loads==parts_loads_&&st.level==parts_level_;
+    parts_loads_=st.loads;parts_level_=st.level;parts_playing_=playing;
+    auto held=[&](int k){return st.level==kParts[k].level&&active_locations_.count(kParts[k].location)
+                                &&!journal.checks.count(kParts[k].location);};
+    for(int k=0;k<3;++k)if(same&&held(k)&&read8(address(kParts[k].key)))check(kParts[k].location);
+    const int n=std::min(3,count(303));
+    for(int k=0;k<3;++k)write8(address(kParts[k].key),!held(k)&&k<n?1:0);
+}
+// The location a "You got ..." text of the game's is for: one checked during this load. The thing got
+// is the text's words after "You got" (an article, then the name, in colour or not): a platinum bolt
+// or a Nanotech Boost is the one last checked, a part this level's, an item its own location.
+int Runtime::got_location(const char* text){
+    if(std::strncmp(text,"You got ",8)!=0)return -1;
+    std::string what;
+    for(const char* p=text+8;*p;++p)if(*p!='\x0c'&&*p!='\x08')what+=*p;
+    if(!what.empty()&&what.back()=='!')what.pop_back();
+    for(const char* article:{"the ","an ","a "})if(what.rfind(article,0)==0){what.erase(0,std::strlen(article));break;}
+    int location=-1;
+    if(what=="Platinum Bolt")location=got_bolt_;
+    else if(what=="Nanoboost")location=got_boost_;
+    else if(what=="Hypnomatic Part"){for(const auto& part:kParts)if(part.level==level_)location=part.location;}
+    else for(const auto& entry:items_){
+        const std::string kind=entry.second.value("kind","");const int game_value=entry.second.value("game_value",-1);
+        if((kind!="WeaponData"&&kind!="EquipmentData")||game_value<=0)continue;
+        const int32_t id=item_text_id(game_value,8);const char* name=id>0?text_of(id):nullptr;
+        if(name&&what==name){auto it=item_locations_.find(game_value);if(it!=item_locations_.end())location=it->second;break;}
+    }
+    return location>=0&&got_here_.count(location)?location:-1;
+}
 // The Thief beaten on Siberius (7), the game flies the hero to Tabora (8): on to the Ship Shack (24)
 // instead, Tabora's coordinates received or not. Only ticks in play count as the level before, so
 // Tabora's landing scene is not.
@@ -997,7 +1069,7 @@ void Runtime::step(const json& state,const openrac_play_status& st){
         // only, and drawing an unowned one held stops the port ("WAD buffer lies outside game RAM").
         if(enabled_&&st.level>=0){int held=read32(address("equipped_weapon"));
             if((held==30&&!count(115))||(held==42&&!count(120)))write32(address("equipped_weapon"),10);
-            if(!trigger_)coords_hold(st.level);}
+            if(!trigger_)coords_hold(st.level);parts_tick(st);}
         if(st.level<0||st.phase==OPENRAC_PLAY_LOADING)return;
         if(!enabled_){
             options_=state.at("options");identity_=state.at("identity");
@@ -1012,7 +1084,7 @@ void Runtime::step(const json& state,const openrac_play_status& st){
         }
         if(state.at("identity")!=identity_)throw std::runtime_error("ArchipelagoRAC2 server identity changed during play");
         scouts_=state.value("scouts",json::object());
-        if(st.loads!=loads_){loads_=st.loads;if(journal.visited.insert(level_).second)checkpoint();apply_options();}
+        if(st.loads!=loads_){loads_=st.loads;got_here_.clear();if(journal.visited.insert(level_).second)checkpoint();apply_options();}
         if(st.phase==OPENRAC_PLAY_PLAYING||st.phase==OPENRAC_PLAY_MENU){receive(state);scan();progression();deaths(state,st);vendor_refresh();
             // Original secondary inventory represents collected locations, never received ownership.
             for(const auto& item:item_locations_)write8(address("secondary_inventory")+item.first,journal.checks.count(item.second)?1:0);

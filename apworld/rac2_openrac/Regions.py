@@ -34,9 +34,7 @@ def create_regions(world: 'Rac2World'):
                     if planet == Planets.ARANOS_PRISON:
                         return (
                             state.has(Items.coord_for_planet(planet.number).name, world.player)
-                            and state.has_all([
-                                Items.GRAVITY_BOOTS.name, Items.LEVITATOR.name, Items.INFILTRATOR.name], world.player
-                            )
+                            and state.has_all([Items.GRAVITY_BOOTS.name, Items.LEVITATOR.name], world.player)
                         )
                     # Connect with general case access rule
                     else:
@@ -53,8 +51,12 @@ def create_regions(world: 'Rac2World'):
                 if location_data.enable_if is not None and not location_data.enable_if(options_dict):
                     continue
 
-                def generate_access_rule(loc: LocationData) -> typing.Callable[[CollectionState], bool]:
+                # Aranos Prison's places need the Infiltrator, but for the plumber, whom the hero
+                # reaches without it.
+                def generate_access_rule(loc: LocationData, infiltrator: bool) -> typing.Callable[[CollectionState], bool]:
                     def access_rule(state: CollectionState):
+                        if infiltrator and not state.has(Items.INFILTRATOR.name, world.player):
+                            return False
                         if loc.access_rule:
                             return loc.access_rule(state, world.player)
                         return True
@@ -62,7 +64,9 @@ def create_regions(world: 'Rac2World'):
 
                 region.add_locations({location_data.name: location_data.location_id}, Rac2Location)
                 location = world.multiworld.get_location(location_data.name, world.player)
-                location.access_rule = generate_access_rule(location_data)
+                location.access_rule = generate_access_rule(
+                    location_data,
+                    planet_data == Planets.ARANOS_PRISON and location_data.name != "Aranos: Plumber - Qwark Statuette")
 
     # from Utils import visualize_regions
     # visualize_regions(world.multiworld.get_region("Menu", world.player), "my_world.puml")

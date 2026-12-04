@@ -75,6 +75,11 @@ int32_t original_text(int32_t id){
     else if(id==0x27BB||id==0x130D)std::snprintf(text,sizeof text,"\x12 Buy \x0cItem8\x08 for %%d bolts"); // Shady's prompt
     else if(id==0x27CF||id==0x1321)std::snprintf(text,sizeof text,"\x12 Buy transmission for %%d bolts."); // Notak's worker bots
     else if(id==0x27CE||id==0x1320)std::snprintf(text,sizeof text,"You need %%d bolts for the transmission.");
+    else if(id==0x129F)std::snprintf(text,sizeof text,"You got the \x0cItem5\x08!"); // the Mothership beaten
+    else if(id==0x27D6||id==0x1328)std::snprintf(text,sizeof text,"\x12 Buy Captain Qwark action figure for %%d bolts."); // the plumber
+    else if(id==0x27D5||id==0x1327)std::snprintf(text,sizeof text,"You need %%d bolts for \x01 the Captain Qwark action figure.");
+    else if(id==0x27DE||id==0x1330)std::snprintf(text,sizeof text,"You need 16 \x0cMoonstones\x08 for the \x0cHypnomatic\x08 part."); // the Mystic
+    else if(id==0x27DF||id==0x1331)std::snprintf(text,sizeof text,"\x12 Trade 16 \x0cMoonstones\x08 for \x0cHypnomatic\x08 part.");
     else if(id==0x27D8||id==0x132A)std::snprintf(text,sizeof text,"\x12 Buy telescreen transmission for %%d bolts"); // Smolg's seller
     else if(id==0x27D7||id==0x1329)std::snprintf(text,sizeof text,"You need %%d bolts for telescreen transmission");
     else if(id==0x27D9||id==0x132B)std::snprintf(text,sizeof text,"You need %%d more \x0cItem55\x08 parts.");
@@ -205,7 +210,7 @@ int main(int argc,char** argv){
                   {"enable_bolt_multiplier",1},{"no_kill_reward_degradation",1},{"no_revisit_reward_change",1},
                   {"free_challenge_selection",1},{"first_person_mode_glitch_in_logic",3},
                   {"randomize_megacorp_vendor",1},{"randomize_gadgetron_vendor",1},
-                  {"openrac",{{"active_locations",{10,11,12,13,14,20,22,32,33,31,40,50,54,61,86,90,91,110,111,121,141,143,172,180,182,300,301}}}}};
+                  {"openrac",{{"active_locations",{10,11,12,13,14,20,22,32,33,31,40,50,54,61,86,90,91,110,111,121,141,143,172,180,181,182,191,300,301}}}}};
     const bool default_options=argc>2&&std::string(argv[2])=="--default-options";
     if(default_options){options["free_challenge_selection"]=0;options["no_revisit_reward_change"]=0;}
     json state={{"connected",true},{"synced",true},{"identity",identity},{"options",options},
@@ -315,6 +320,15 @@ int main(int argc,char** argv){
         status.level=24;game.step(state,status);status.level=8;game.step(state,status);require(travel==-1);
         status.level=24;game.step(state,status);
     }
+    {   // The part bytes: the parts received (one here), the first ones on; on Damosel its byte off while
+        // its location is not checked, and turned on there that location checked.
+        uint8_t* raw=memory.data();
+        const uint32_t part1=rac2ap::disc_address(disc_version,0x13963Cu),part2=part1+2,part3=part1+5;
+        status.level=24;game.step(state,status);require(raw[part1]==1&&raw[part2]==0&&raw[part3]==0);
+        status.level=18;game.step(state,status);game.step(state,status);require(raw[part1]==1&&raw[part2]==0);
+        raw[part2]=1;game.step(state,status);require(game.journal.checks.count(181)&&raw[part1]==1&&raw[part2]==0);
+        status.level=24;game.step(state,status);require(raw[part1]==1&&raw[part2]==0&&raw[part3]==0);
+    }
     {   // The texts of what a location gives, as its scouted item: another player's by the room's names,
         // this game's in the game's words.
         for(int item:{2,26,39}){memory[0x139568+item]=static_cast<uint8_t>(item);
@@ -360,7 +374,7 @@ int main(int argc,char** argv){
         // The Giant Clank pads and Maktar's portal: their notice, then the reward; the first race on
         // Joba: its location's item before the bolts it pays.
         state["scouts"]["90"]={{"item",1},{"location",90},{"player",1}};
-        for(int loc:{111,141,180,121,20})
+        for(int loc:{111,141,180,121,20,191})
             state["scouts"][std::to_string(loc)]={{"item",77},{"location",loc},{"player",2},{"item_name","Hookshot"},{"player_name","Friend"}};
         {int32_t name=0x1000+38;memory[0x139568+38]=38;std::memcpy(memory.at(0x239BA0+38*0xE0+8),&name,4);}
         state["scouts"]["61"]={{"item",1},{"location",61},{"player",1}};
@@ -384,6 +398,11 @@ int main(int argc,char** argv){
             status.level=17;game.step(state,status);require(text_at(text(telescreen))=="\x12 Buy Hookshot (Friend) for %d bolts");
             require(text_at(text(telescreen-1))=="You need %d bolts for Hookshot (Friend)");
             status.level=6;game.step(state,status);require(text_at(text(telescreen))=="\x12 Buy telescreen transmission for %d bolts");
+            // Grelbin's Mystic: the location's item for his moonstones, in colour; elsewhere, the game's.
+            const int mystic=d.bots==0x27CF?0x27DE:0x1330;
+            status.level=19;game.step(state,status);require(text_at(text(mystic))=="You need 16 \x0cMoonstones\x08 for \x0cHookshot (Friend)\x08.");
+            require(text_at(text(mystic+1))=="\x12 Trade 16 \x0cMoonstones\x08 for \x0cHookshot (Friend)\x08.");
+            status.level=6;game.step(state,status);require(text_at(text(mystic))=="You need 16 \x0cMoonstones\x08 for the \x0cHypnomatic\x08 part.");
             status.level=18;game.step(state,status);require(text_at(text(d.damosel))==hex(d.damosel)+" - Reward: Hookshot (Friend)");
             status.level=2;game.step(state,status);require(text_at(text(d.portal))==hex(d.portal)+" - Reward: Hookshot (Friend)");
             status.level=24;game.step(state,status);require(text_at(text(d.portal))==hex(d.portal)); // elsewhere, the game's
@@ -395,13 +414,15 @@ int main(int argc,char** argv){
                 const std::string friend_item=" - Reward: Hookshot (Friend)";
                 status.level=11;game.step(state,status);require(text_at(text(n.shady))==hex(n.shady)+friend_item);
                 status.level=18;game.step(state,status);require(text_at(text(n.hypnotist))==hex(n.hypnotist)+friend_item);
-                status.level=14;game.step(state,status);require(text_at(text(n.plumber))==hex(n.plumber)+friend_item);
+                // Aranos Prison's plumber: the location's item in place of his "Captain Qwark action figure".
+                status.level=14;game.step(state,status);require(text_at(text(n.plumber))=="\x12 Buy Hookshot (Friend) for %d bolts.");
+                require(text_at(text(n.plumber-1))=="You need %d bolts for Hookshot (Friend).");
                 status.level=12;game.step(state,status);require(text_at(text(n.trader))==hex(n.trader)+friend_item);
                 // A prompt naming its item in colour names the location's item there; the Hypnotist's
-                // count of parts keeps its item and has the reward after it.
+                // count of parts says what the parts are for.
                 const int buy=disc_version=="ntsc"?0x27BB:0x130D,parts=disc_version=="ntsc"?0x27D9:0x132B;
                 status.level=11;game.step(state,status);require(text_at(text(buy))=="\x12 Buy \x0cHookshot (Friend)\x08 for %d bolts");
-                status.level=18;game.step(state,status);require(text_at(text(parts))=="You need %d more \x0cItem55\x08 parts."+friend_item);
+                status.level=18;game.step(state,status);require(text_at(text(parts))=="You need %d more parts for \x0cHookshot (Friend)\x08.");
                 // Maktar's arena menu on screen: the Electrolyzer challenge's title names its location's item.
                 status.level=2;game.step(state,status);require(text_at(text(0x3000))=="Win the Item38");
                 text(n.footer);require(text_at(text(0x3000))=="Win the Hookshot (Friend)");
@@ -416,6 +437,13 @@ int main(int argc,char** argv){
                 status.level=11;game.step(state,status);
                 require(text_at(text(won_electrolyzer))=="You have earned the \x0cItem38\x08"); // Maktar's, on Joba
                 require(text_at(text(won_boots))=="You have earned the \x0cItem19\x08");
+                // "You got the <Mapper>!", the Mothership beaten: the item of the location got at this load.
+                {int32_t name=0x1000+5;memory[0x139568+5]=5;std::memcpy(memory.at(0x239BA0+5*0xE0+8),&name,4);}
+                status.level=18;game.step(state,status);require(text_at(text(0x129F))=="You got the \x0cItem5\x08!"); // not got yet
+                ((void(*)(int32_t))hooks.at("Item_Give"))(5);
+                require(text_at(text(0x129F))=="You got \x0cHookshot (Friend)\x08!");
+                status.loads=2;game.step(state,status);require(text_at(text(0x129F))=="You got the \x0cItem5\x08!"); // another load
+                status.loads=1;game.step(state,status);
             }
             status.level=11;game.step(state,status);int32_t first=0,second=1;
             std::memcpy(memory.data()+d.index,&first,4);require(text_at(text(d.race))==hex(d.race)+" Hookshot (Friend) +");
