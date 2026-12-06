@@ -2,7 +2,7 @@
   "format": 2,
   "id": "archipelago-rac2",
   "name": "ArchipelagoRAC2",
-  "version": "0.6.15",
+  "version": "0.6.16",
   "author": "ArchipelagoRAC2 contributors; based on APRac2 by evilwb / Will Becker",
   "description": "Experimental Archipelago multiworld for Going Commando USA v1.01 and v2.00, and Locked & Loaded PAL. Gameplay decisions run in the mod using OpenRAC API 1.40 queries; no private host overrides or activation bytes. Based on evilwb/APRac2.",
   "license": "MIT",
@@ -62,6 +62,13 @@
       "type": "bool",
       "default": true,
       "description": "The game names a location's scouted item where it names the item it sells or pays: the vendors' slots, the NPCs' sales and trades, the spaceship challenges, the first hoverbike races, the arenas, the Giant Clank pads, the Jamming Array, Dobbo's Facility Terminal and Notak's worker bots (another player's as \"Item (Player)\"). Off: the game's own words."
+    },
+    {
+      "key": "boldan_nanotech_any_hour",
+      "name": "Boldan Nanotech at any hour",
+      "type": "bool",
+      "default": false,
+      "description": "The Nanotech Boost by Boldan's clock tower, which the game shows only on an even-numbered hour of the console's clock, can be collected at any hour. The clock keeps its own time, hands and chimes."
     },
     {
       "key": "bridge_port",
