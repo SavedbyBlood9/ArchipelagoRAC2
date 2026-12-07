@@ -14,6 +14,11 @@ public:
     Runtime(const openrac_api* api,openrac_mod* mod,Bridge& bridge);
     // Show what locations give (show_rewards): off, the game's own words (Text_ById not taken).
     bool show_rewards=true;
+    // Boldan Nanotech at any hour (boldan_nanotech_any_hour): the boost by Boldan's clock tower shown
+    // on an odd hour too.
+    bool boldan_any_hour=false;
+    void boldan_show();
+    void (*boldan_clock_)(uint32_t)=nullptr;
     ~Runtime();
     void fault(const std::string& reason);
     void install();
@@ -45,7 +50,10 @@ public:
     int32_t item_text_id(int item,int field)const;
     bool location_open(int location)const;
     std::string location_reward(int location);
-    struct Elevator{uint32_t moby=0,vars=0;int uid=-1;uint8_t state=0,a=0,b=0,nibble=0;int32_t x9c=0;};
+    int32_t got_text(int location);
+    struct Elevator{uint32_t base=0,moby=0,vars=0;int uid=-1;uint8_t state=0,a=0,b=0,nibble=0;int32_t x9c=0;
+        bool same(const Elevator& o)const{return state==o.state&&x9c==o.x9c&&a==o.a&&b==o.b&&nibble==o.nibble;}};
+    std::vector<uint8_t> triggers_take(uint32_t base)const;
     bool elevator_of(uint32_t inventor,Elevator& e)const;
     void elevator_put(const Elevator& e);
     void (*hero_)(void)=nullptr;
@@ -61,12 +69,14 @@ public:
     void play_query(openrac_play_query& query);
     Journal journal;
     bool active() const { return enabled_; }
+    // Each tick, after step: an arena's item hidden from Maktar's and Joba's level starts.
+    void landing_hide(const openrac_play_status& st);
 private:
     const openrac_api* api_;
     openrac_mod* mod_;
     Bridge& bridge_;
     json data_,options_,identity_;
-    bool enabled_=false, fresh_=false, giving_=false, error_=false, new_game_seen_=false;
+    bool enabled_=false, fresh_=false, giving_=false, error_=false;
     unsigned loads_=~0u,frames_=0;
     int level_=-1;
     // Maktar's arena: the tick count, when Triangle and Cross went down, the last buttons, and the
@@ -85,8 +95,8 @@ private:
     int got_location(const char* text);std::set<int> got_here_;int got_bolt_=-1,got_boost_=-1;
     uint32_t moby_base_=0;unsigned moby_base_loads_=~0u;
     void arena_restore();
-    void maktar_landing(const openrac_play_status& st);
-    bool maktar_hidden_=false;uint8_t maktar_real_=0;int maktar_from_=-1,maktar_ticks_=0;uint32_t maktar_loads_=~0u;
+    uint32_t race_cut_=0;
+    bool landing_hidden_=false;uint8_t landing_real_=0;int landing_item_=-1,landing_from_=-1,landing_ticks_=0;uint32_t landing_loads_=~0u;
     std::string last_status_;
     std::set<int> active_locations_;
     std::map<int,json> items_;
@@ -108,6 +118,8 @@ private:
     void (*kill_)(uint32_t,int32_t)=nullptr;
     void (*levelup_)(int32_t)=nullptr;
     int decoy_ammo_=-1;
+    bool record_due(int item,int record);int held_upgrade(); // Extended Weapon Progression's held weapon
+    int held_item_=-1,held_record_=-1;
     std::set<double> seen_deaths_;
     bool was_alive_=true,remote_death_=false;
     unsigned death_id_=0;
@@ -123,7 +135,7 @@ private:
     void checkpoint();
     void status(const std::string& text);
     int count(int item) const;
-    void coords_hold(int level);
+    void coords_hold(int level);void terminal_hold(int level);bool in_terminal_room();bool terminal_room_=false;
     void give(int item);
     void check(int location);
     void receive(const json& state);

@@ -20,6 +20,7 @@ void load(openrac::Mod& mod) {
     if(mod.setting<bool>("enable_gameplay")) {
         runtime=std::make_unique<rac2ap::Runtime>(&mod.api(),mod.handle(),bridge);
         runtime->show_rewards=mod.setting<bool>("show_rewards");
+        runtime->boldan_any_hour=mod.setting<bool>("boldan_nanotech_any_hour");
         runtime->install();
     }
     bridge.start(port,token);
@@ -38,5 +39,5 @@ void load(openrac::Mod& mod) {
     mod.info(runtime?"ArchipelagoRAC2 experimental native gameplay loaded":"ArchipelagoRAC2 connection validation loaded; gameplay setting is off");
 }
 }
-OPENRAC_MOD_CPP("archipelago-rac2", "0.6.15", load)
+OPENRAC_MOD_CPP("archipelago-rac2", "0.6.17", load)
 extern "C" OPENRAC_MOD_EXPORT void openrac_mod_unload(void) { bridge.stop(); runtime.reset(); }

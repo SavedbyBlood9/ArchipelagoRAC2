@@ -31,6 +31,7 @@ int32_t hook_price(){int32_t result=0;protect([&]{result=current->vendor_price()
 static void(*original_levelup)(int32_t)=nullptr;
 void hook_levelup(int32_t item){original_levelup(item);}
 void pad(void*,int port,uint8_t* report,int size){if(port==0)protect([&]{current->arena_pad(report,size);});}
+void hook_boldan_clock(uint32_t moby){current->boldan_clock_(moby);protect([]{current->boldan_show();});}
 void frame(void*){try{current->tick();}catch(const std::exception& e){ /* tick reports its own errors */ (void)e;}}
 void save_changed(void*){current->changed_save();}
 void gameplay_query(void*,openrac_play_query* query){if(query)protect([&]{current->play_query(*query);});}
@@ -116,6 +117,12 @@ void Runtime::install(){
     if((api_->api_minor<21||!api_->hook_entry||api_->hook_entry("Hero_Update","void()"))
        &&api_->hook(mod_,"Hero_Update","void()",(void*)hook_hero,(void**)&hero_)!=OPENRAC_HOOK_OK)
         hero_=nullptr;
+    // Boldan's clock (Moby_BoldanClock_Update), for Boldan Nanotech at any hour: optional, asked of
+    // hook_entry first; without it the boost is shown again each tick.
+    boldan_clock_=nullptr;
+    if(boldan_any_hour&&(api_->api_minor<21||!api_->hook_entry||api_->hook_entry("Moby_BoldanClock_Update","void(u32)"))
+       &&api_->hook(mod_,"Moby_BoldanClock_Update","void(u32)",(void*)hook_boldan_clock,(void**)&boldan_clock_)!=OPENRAC_HOOK_OK)
+        boldan_clock_=nullptr;
     // The texts of what a location gives (Text_ById): optional, asked of hook_entry first.
     text_=nullptr;text_game_=nullptr;
     if(show_rewards&&(api_->api_minor<21||!api_->hook_entry||api_->hook_entry("Text_ById","i32(i32)"))
@@ -151,10 +158,10 @@ void Runtime::changed_save(){
     fresh_=!journal.initialized;
     for(int i=0;i<8;++i)if(read8(0x1A7360+i))fresh_=false;
 }
-// Save_NewGame: Load Game runs it too, before it unpacks the save, so it alone is no new game. A new
-// game is one it ran for that then plays on Aranos (the tutorial, where no save is): step() binds
-// it as fresh even with the clock buffer stamped already.
-void Runtime::new_game(){new_game_();enabled_=false;error_=false;journal=Journal{};fresh_=false;new_game_seen_=true;loads_=~0u;}
+// Save_NewGame: Load Game runs it too, before it unpacks the save, so it alone is no new game. An
+// unbound game on Aranos (the tutorial, where no save is) is a new one, or New Game's own save (the
+// game writes it as the tutorial starts): step() binds it as fresh, the clock buffer stamped or not.
+void Runtime::new_game(){new_game_();enabled_=false;error_=false;journal=Journal{};fresh_=false;loads_=~0u;}
 void Runtime::play_query(openrac_play_query& query){
     if(!enabled_||query.size<sizeof(openrac_play_query))return;
     switch(query.kind){
@@ -202,6 +209,7 @@ void Runtime::giver(void(*original)(uint32_t),uint32_t moby,const std::vector<in
     int old_exit=read32(0x1A8B84);
     const auto* giving=text_giving_;text_giving_=&items; // the texts of its sale name these items' rewards
     Elevator before{};const bool elevator=mode==10&&elevator_of(moby,before);
+    const std::vector<uint8_t> triggers=elevator?triggers_take(before.base):std::vector<uint8_t>{};
     const bool starting=mode==10&&api_->memory[moby+0x20]==0; // the inventor's first update of the level
     try{
         original(moby);
@@ -220,16 +228,20 @@ void Runtime::giver(void(*original)(uint32_t),uint32_t moby,const std::vector<in
     // Barlow's elevator, as the player's own Thermanator has it: up while it is owned (the game's
     // own: until its challenge is done), down while it is not, though the inventor's location was
     // checked. The inventor raises it at a level's start when the Thermanator shows owned (here:
-    // its location checked), and after a purchase whatever it gave.
+    // its location checked), and after a purchase whatever it gave. Any of the elevator's fields
+    // changed is a raise (its resting state may be 2 already, its +0x9C what holds it); the purchase
+    // also sets its group's mobys' trigger bytes (+0xBC, moby_set_byte_on_group), put back with it.
     Elevator after{};
     if(elevator&&elevator_of(moby,after)){
         const bool thermanator=read8(address("inventory")+39)!=0;
         const auto found=item_locations_.find(39);
         const bool checked=found!=item_locations_.end()&&journal.checks.count(found->second);
-        if(!thermanator&&after.state!=before.state)elevator_put(before);
-        else if(thermanator&&starting&&api_->memory[moby+0x20]!=0&&!checked&&after.state!=2){
-            after.state=2;after.x9c=0;after.a=0;after.b=0;after.nibble&=(after.uid&1)?0x8F:0xF8;elevator_put(after);
+        Elevator up=after;up.state=2;up.x9c=0;up.a=0;up.b=0;up.nibble&=(up.uid&1)?0x8F:0xF8;
+        if(!thermanator&&!after.same(before)){
+            elevator_put(before);
+            for(std::size_t k=0;k<triggers.size();++k)api_->memory[before.base+k*0x100+0xBC]=triggers[k];
         }
+        else if(thermanator&&starting&&api_->memory[moby+0x20]!=0&&!checked&&!after.same(up))elevator_put(up);
     }
 }
 // The elevator's moby (the inventor's vars +0x124, a slot of the level's mobys) and what the
@@ -241,7 +253,8 @@ bool Runtime::elevator_of(uint32_t inventor,Elevator& e)const{
     uint32_t vars;std::memcpy(&vars,api_->memory+inventor+0x68,4);
     int32_t index=-1;if(vars)std::memcpy(&index,api_->memory+vars+0x124,4);
     if(self<0||index<0||index>0x1000)return false;
-    e.moby=inventor-static_cast<uint32_t>(self)*0x100+static_cast<uint32_t>(index)*0x100;
+    e.base=inventor-static_cast<uint32_t>(self)*0x100;
+    e.moby=e.base+static_cast<uint32_t>(index)*0x100;
     std::memcpy(&e.vars,api_->memory+e.moby+0x68,4);
     int16_t uid;std::memcpy(&uid,api_->memory+e.moby+0xB2,2);e.uid=uid;
     e.state=api_->memory[e.moby+0x20];
@@ -252,6 +265,13 @@ bool Runtime::elevator_of(uint32_t inventor,Elevator& e)const{
         e.nibble=api_->memory[memory_address(address("enemy_kill_count_table"))+(e.uid>>1)+(read32(address("current_planet"))<<10)];
     }
     return true;
+}
+// The level's mobys' trigger bytes (+0xBC), from slot 0 while the host knows the slot.
+std::vector<uint8_t> Runtime::triggers_take(uint32_t base)const{
+    std::vector<uint8_t> out;
+    while(out.size()<0x1000&&api_->moby_slot_of(base+static_cast<uint32_t>(out.size())*0x100)==static_cast<int>(out.size()))
+        out.push_back(api_->memory[base+out.size()*0x100+0xBC]);
+    return out;
 }
 void Runtime::elevator_put(const Elevator& e){
     api_->memory[e.moby+0x20]=e.state;
@@ -270,23 +290,23 @@ void Runtime::elevator_put(const Elevator& e){
 // record's text); another player's as the room names it, with its player. A text of the mod's goes
 // in one of the port's eight slots (ids 0x7F10 to 0x7F17, 96 bytes), in turn.
 namespace{
-// Per disc: the spaceship menus' reward line and titles; the hoverbike race menus' "Reward:" and
-// g_selected_race_index (Barlow's; its code is Joba's too); the Giant Clank pads' notices (Dobbo's,
+// Per disc: the spaceship menus' reward line and titles; the hoverbike race menus' "Prize:" and
+// g_selected_race_index (Barlow's, and Joba's own copy with its "%s ?", a prize of no bolts); the Giant Clank pads' notices (Dobbo's,
 // Damosel's, the help one) and Maktar's portal to the Jamming Array's two; each planet's first
 // challenge's description (its menu draws no reward line before the first win, so the reward goes after it).
 struct TextDisc{const char* version;int reward_line;int titles[3][4];int race_reward;uint32_t race_index;int clank[3];int portal[2];int terminal[2];int bots[2];
     int shady[2];int hypnotist[3];int plumber[2];int trader[2];int arena_footer;int won_line;
-    int story_text[3];int arena_won[3];int telescreen[2];int mystic[2];};
+    int story_text[3];int arena_won[3];int telescreen[2];int mystic[2];uint32_t race_index_joba,race_unknown_joba;};
 const TextDisc kTextDiscs[]={
     {"ntsc",0x2FE0,{{0x2FD6,0x2FD8,0x2FD7,0x2FDA},{0x2FE2,0x2FE3,0x2FE5,0x2FE6},{0x2FF4,0x2FF5,0x2FF6,0x2FF7}},
      0x2F7D,0x1B0904u,{0x27C6,0x27ED,0x27B4},{0x27B0,0x27CD},{0x27D1,0x27D2},{0x27CE,0x27CF},
-     {0x27BB,0x27BC},{0x27D9,0x27DA,0x27DB},{0x27D5,0x27D6},{0x27D3,0x27D4},0x2F3F,0x2FC6,{0x2FDB,0x2FE7,0x2FEF},{0x2F46,0x2F96,0x2F97},{0x27D7,0x27D8},{0x27DE,0x27DF}},
+     {0x27BB,0x27BC},{0x27D9,0x27DA,0x27DB},{0x27D5,0x27D6},{0x27D3,0x27D4},0x2F3F,0x2FC6,{0x2FDB,0x2FE7,0x2FEF},{0x2F46,0x2F96,0x2F97},{0x27D7,0x27D8},{0x27DE,0x27DF},0x1B0894u,0x1B08E0u},
     {"pal",0xF04,{{0xEFA,0xEFC,0xEFB,0xEFE},{0xF06,0xF07,0xF09,0xF0A},{0xF18,0xF19,0xF1A,0xF1B}},
      0xEA2,0x1B0934u,{0x1318,0x133F,0x1306},{0x1302,0x131F},{0x1323,0x1324},{0x1320,0x1321},
-     {0x130D,0x130E},{0x132B,0x132C,0x132D},{0x1327,0x1328},{0x1325,0x1326},0xE64,0xEEB,{0xEFF,0xF0B,0xF13},{0xE6B,0xEBB,0xEBC},{0x1329,0x132A},{0x1330,0x1331}},
+     {0x130D,0x130E},{0x132B,0x132C,0x132D},{0x1327,0x1328},{0x1325,0x1326},0xE64,0xEEB,{0xEFF,0xF0B,0xF13},{0xE6B,0xEBB,0xEBC},{0x1329,0x132A},{0x1330,0x1331},0x1B08C4u,0x1B0910u},
     {"ntsc2",0x2E76,{{0x2E6C,0x2E6E,0x2E6D,0x2E70},{0x2E78,0x2E79,0x2E7B,0x2E7C},{0x2E8A,0x2E8B,0x2E8C,0x2E8D}},
      0x2E13,0x1B08B4u,{0x1318,0x133F,0x1306},{0x1302,0x131F},{0x1323,0x1324},{0x1320,0x1321},
-     {0x130D,0x130E},{0x132B,0x132C,0x132D},{0x1327,0x1328},{0x1325,0x1326},0x2DD5,0x2E5C,{0x2E71,0x2E7D,0x2E85},{0x2DDC,0x2E2C,0x2E2D},{0x1329,0x132A},{0x1330,0x1331}},
+     {0x130D,0x130E},{0x132B,0x132C,0x132D},{0x1327,0x1328},{0x1325,0x1326},0x2DD5,0x2E5C,{0x2E71,0x2E7D,0x2E85},{0x2DDC,0x2E2C,0x2E2D},{0x1329,0x132A},{0x1330,0x1331},0x1B0844u,0x1B0890u},
 };
 // Each planet's three spaceship challenge locations: the menu's cases 1 to 3 (its first is the story's).
 const int kChallengeLocations[3][3]={{53,54,55},{102,103,104},{152,153,154}};
@@ -296,6 +316,7 @@ const int kStoryChallengeLocations[3]={50,100,150};
 const int kStoryCoordinates[3]={6,12,16};
 constexpr int kCoordinatesDownloaded=0x11EF;
 }
+static bool scene_on(int location,int level);
 const char* Runtime::text_of(int32_t id){
     const int32_t at=text_?text_(id):0;
     // The port's text slots are above 0x80000000: negative as an i32, so any address but 0 is one.
@@ -354,6 +375,19 @@ std::string Runtime::location_reward(int location){
     const std::string who=row.value("player_name",std::string());
     return who.empty()?name:name+" ("+who+")";
 }
+// A location's "You got" line: "You got <item>!" in the item's colour, or for this game's own
+// coordinates the game's "Downloading coordinates to <planet>" (text 0x11EF + the planet). 0: none.
+int32_t Runtime::got_text(int location){
+    const auto it=scouts_.find(std::to_string(location));
+    const int self=identity_.is_object()?identity_.value("slot",0):0;
+    if(it!=scouts_.end()&&it->is_object()&&it->value("player",0)==self){
+        const auto own=items_.find(it->value("item",0));
+        const int planet=own!=items_.end()&&own->second.value("kind","")=="CoordData"?own->second.value("game_value",-1):-1;
+        if(planet>=1&&planet<=20)return text_(kCoordinatesDownloaded+planet);
+    }
+    const std::string name=location_reward(location);
+    return name.empty()?0:text_put("You got \x0c"+name+"\x08!");
+}
 int32_t Runtime::text(int32_t id){
     if(!enabled_||(id>=0x7F10&&id<0x7F18))return text_(id);
     const std::string v=api_->version?api_->version:"ntsc";
@@ -403,7 +437,8 @@ int32_t Runtime::text(int32_t id){
         }
     }
     // The Giant Clank pads (Dobbo's to its orbit's Thug Leader, Damosel's to the Mothership) and
-    // Maktar's portal to the Jamming Array: their notice, then " - Reward: X" (RAC1's Giant Clank).
+    // Maktar's portal to the Jamming Array: their notice, then ": X" (the bar is one line and does not
+    // wrap: " - Reward: X" ran a long notice off its edge).
     if(disc){
         int location=-1;
         auto planet_location=[&](int p){auto it=planet_locations_.find(p);return it!=planet_locations_.end()?it->second:-1;};
@@ -463,18 +498,26 @@ int32_t Runtime::text(int32_t id){
                         if(at==std::string::npos&&(at=text.find(word))!=std::string::npos)n=std::strlen(word);
                     if(at==std::string::npos){at=text.find("transmission");n=12;}
                     if(at!=std::string::npos){if(const int32_t put=text_put(text.replace(at,n,name)))return put;}
-                    else if(const int32_t put=text_put(text+" - Reward: "+name))return put;
+                    else if(const int32_t put=text_put(text+": "+name))return put;
                 }
                 // Else the reward after it (the bar is one line: the game's \x01 there is no line break).
-                else if(const int32_t at=text_put(std::string(notice)+" - Reward: "+name))return at;
+                else if(const int32_t at=text_put(std::string(notice)+": "+name))return at;
             }
         }
         // The game's "You got the <Dynamo>!" (an item, a part, a platinum bolt, a boost got): the item
         // of the location it was got at, in the item's colour.
         if(const char* got=text_of(id)){
             const int location=got_location(got);
-            const std::string name=location>=0?location_reward(location):"";
-            if(!name.empty()){if(const int32_t at=text_put("You got \x0c"+name+"\x08!"))return at;}
+            if(location>=0){if(const int32_t at=got_text(location))return at;}
+        }
+        // A coordinates location's "Downloading coordinates to <planet>" (its scene's, as it is
+        // checked): the location's item instead, in the "You got" words.
+        if(id>kCoordinatesDownloaded&&id<=kCoordinatesDownloaded+20){
+            const auto found=planet_locations_.find(id-kCoordinatesDownloaded);
+            const int location=found!=planet_locations_.end()?found->second:-1;
+            if(location>=0&&got_here_.count(location)&&scene_on(location,level_)){
+                if(const int32_t at=got_text(location))return at;
+            }
         }
         // The arenas' "You have earned the <Gravity Boots>" screens, in the item's colour, at the win
         // (the location checked by then): the location's item there (Maktar's Electrolyzer, Joba's
@@ -515,14 +558,21 @@ int32_t Runtime::text(int32_t id){
                 }
             }
         }
-        // The hoverbike races' menus: the first race's "Reward:", its location's item before its bolts.
+        // The hoverbike races' menus: the first race's "Prize:", its location's item before its bolts
+        // (Barlow's), or alone (Joba's, which pays none the first time: the game's "%s ?" has its " ?"
+        // cut while the line is drawn, back the next tick). Joba's copy of the race code reads its own index.
         if(id==disc->race_reward&&(level_==4||level_==11)&&api_->relocate_level_data){
-            int32_t race;std::memcpy(&race,api_->memory+api_->relocate_level_data(4,disc->race_index),4);
-            const int race_location=race!=0?-1:level_==4?planet_location(5):item_location(54);
+            const bool joba=level_==11;
+            int32_t race;std::memcpy(&race,api_->memory+api_->relocate_level_data(level_,joba?disc->race_index_joba:disc->race_index),4);
+            const int race_location=race!=0?-1:joba?item_location(54):planet_location(5);
             const char* word=text_of(id);
             if(location_open(race_location)&&word){
                 const std::string name=location_reward(race_location);
-                if(!name.empty()){if(const int32_t at=text_put(std::string(word)+" "+name+" +"))return at;}
+                if(!name.empty()){if(const int32_t at=text_put(std::string(word)+" "+name+(joba?"":" +"))){
+                    if(joba){const uint32_t fmt=api_->relocate_level_data(11,disc->race_unknown_joba);
+                        char* f=reinterpret_cast<char*>(api_->memory+fmt);
+                        if(std::memcmp(f,"%s ?",5)==0){f[2]='\0';race_cut_=fmt;}}
+                    return at;}}
             }
         }
     }
@@ -638,6 +688,51 @@ void Runtime::coords_hold(int level){
         else if(!read8(on)&&coords&&count(coords))write8(on,1);
     }
 }
+// Dobbo's Facility Terminal (UpdateDobboPaidOfferNpc, class 3600) is no reward trigger: at its first
+// update, as the level loads, it is done (state 9: its sale, the robot and the glide pad after it
+// skipped) when Hrugis Cloud's byte of the map is on. Its room is reached only by the teleporter by
+// the ship (it lands the hero at (316, 586, 394), the terminal at (315.6, 595.2, 393.9)). So, the
+// terminal's location not checked, Hrugis Cloud is off the map only while the hero is in that room:
+// the teleporter taken, the byte is off and a terminal done is put back to state 0, to start its sale
+// now; out of the room (the teleporter back, the Ship Shack's shortcut, another level), Hrugis
+// Cloud's coordinates received, the byte is on again.
+bool Runtime::in_terminal_room(){
+    constexpr uint32_t kRam=0x2000000,kSize=0x100;constexpr float kRoom=40.0f;
+    if(!api_->hero_pose||!api_->relocate_data)return false;
+    openrac_pose pose{};pose.size=sizeof pose;
+    if(api_->hero_pose(&pose)!=OPENRAC_HOOK_OK)return false;
+    const std::string v=api_->version?api_->version:"ntsc";
+    const uint32_t table=api_->relocate_data(v=="ntsc2"?0x1B1ADCu:0x1B1B5Cu);
+    auto u32=[&](uint32_t a){uint32_t x;std::memcpy(&x,api_->memory+a,4);return x;};
+    if(table==0||table>kRam-12)return false;
+    const uint32_t first=u32(table),end=u32(table+8);
+    if(first==0||first>kRam-kSize||end<=first||end>kRam||(end-first)%kSize)return false;
+    for(uint32_t m=first;m<end;m+=kSize){
+        int16_t c;std::memcpy(&c,api_->memory+m+0xAA,2);
+        uint8_t& state=api_->memory[m+0x20];
+        if(c!=3600||state>=0x7F)continue;
+        float at[3];std::memcpy(at,api_->memory+m+0x10,sizeof at);
+        const float dx=at[0]-pose.position[0],dy=at[1]-pose.position[1],dz=at[2]-pose.position[2];
+        if(dx*dx+dy*dy+dz*dz>kRoom*kRoom)return false;
+        if(state==9){state=0;status("ArchipelagoRAC2: Dobbo's Facility Terminal, its location not checked: its sale started again");}
+        return true;
+    }
+    return false;
+}
+void Runtime::terminal_hold(int level){
+    constexpr int kHrugis=10;
+    const auto found=planet_locations_.find(kHrugis);
+    if(found==planet_locations_.end()||!active_locations_.count(found->second))return;
+    const uint32_t on=address("unlocked_planets")+kHrugis;
+    int coords=0;
+    for(const auto& entry:items_)
+        if(entry.second.value("kind","")=="CoordData"&&entry.second.value("game_value",-1)==kHrugis){coords=entry.first;break;}
+    const bool room=scene_on(found->second,level)&&!journal.checks.count(found->second)&&in_terminal_room();
+    if(room){if(read8(on))write8(on,0);}
+    else if(!read8(on)&&coords&&count(coords))write8(on,1);
+    if(room!=terminal_room_){terminal_room_=room;
+        status(room?"ArchipelagoRAC2: in Dobbo's Facility Terminal's room: Hrugis Cloud off the map":"ArchipelagoRAC2: out of Dobbo's Facility Terminal's room");}
+}
 // With the hook point: the planet bytes of this level's locations not checked are off only while a
 // reward trigger's update runs (it deletes itself, unplayed, when its planet is on the map), then
 // the player's again: the ship's map is never short of a planet.
@@ -704,7 +799,7 @@ void Runtime::arena_check(){
     const uint8_t won=read8(kArenaWon);
     bool owned=read8(address("inventory")+38)!=0;
     for(auto& v:views_)if(v.address==address("inventory")+38)owned=v.real!=0;
-    if(maktar_hidden_)owned=maktar_real_!=0;
+    if(landing_hidden_&&landing_item_==38)owned=landing_real_!=0;
     if(!won||owned)return;
     arena_held_=won;write8(kArenaWon,0);
     if(arena_told_!=arena_triangle_){status("ArchipelagoRAC2: Maktar's arena: no Electrolyzer, out by the taxi");arena_told_=arena_triangle_;}
@@ -737,7 +832,17 @@ void Runtime::collection_progress(){
     if(!enabled_){progress_();return;}
     auto base=views_.size();int n=std::min(10,count(302));
     for(int i=0;i<10;++i)view(address("nanotech_boost_table")+i,i<n?1:0);
-    progress_();restore_views(base);
+    // Extended Weapon Progression: the held weapon's version due shows the game ungated (its flag 0;
+    // the chained versions are flagged as challenge mode's), so the game plays its upgrade animation
+    // and levels it up as the animation ends, as for a first playthrough's own; its flag back after.
+    uint8_t* lifted=nullptr;uint8_t kept=0;
+    const int held=held_upgrade();
+    if(held>=0){const int record=read8(address("weapon_subid_table")+held);
+        uint8_t* flag=api_->memory+memory_address(0x239BA0u)+record*0xE0+0x04;
+        if(*flag&&record_due(held,record)){lifted=flag;kept=*flag;*flag=0;}}
+    try{progress_();}catch(...){if(lifted)*lifted=kept;throw;}
+    if(lifted)*lifted=kept;
+    restore_views(base);
 }
 void Runtime::give(int id){
     auto found=items_.find(id);if(found==items_.end())throw std::runtime_error("Unknown APRac2 item "+std::to_string(id));
@@ -925,7 +1030,6 @@ void Runtime::progression(){
     int pending=read32(address("current_weapon_xp_table")+0x31*4);
     if(pending>0){write32(address("current_weapon_xp_table")+0x31*4,0);
         if(read32(address("equipped_weapon"))==0x35)write32(address("current_weapon_xp_table")+0x35*4,read32(address("current_weapon_xp_table")+0x35*4)+pending);}
-    uint32_t table=memory_address(0x239BA0u);
     std::set<int> weapons;
     for(const auto& entry:items_)if(entry.second["kind"]=="WeaponData"){
         const auto& row=entry.second;
@@ -933,14 +1037,39 @@ void Runtime::progression(){
         if(row.contains("base_weapon_offset")&&!row["base_weapon_offset"].is_null())item=row["base_weapon_offset"];
         weapons.insert(item);
     }
-    for(int item:weapons)if(item<56&&read8(address("inventory")+item))for(int step=0;step<4;++step){
-        int record=read8(address("weapon_subid_table")+item);if(record<=0||record>0xFF)break;
-        uint16_t threshold;std::memcpy(&threshold,api_->memory+table+record*0xE0+0x6C,2);
-        uint16_t next;std::memcpy(&next,api_->memory+table+record*0xE0+0x4A,2);
-        if(!next||threshold<=0||read32(address("current_weapon_xp_table")+item*4)/32<threshold)break;
+    // The held weapon's level-up the game's, with its animation (collection_progress); a RaC1
+    // weapon's third version got so, its own text.
+    const int held=held_upgrade();const int held_record=held>=0?read8(address("weapon_subid_table")+held):-1;
+    if(held>=0&&held==held_item_&&held_record!=held_record_&&set_message_&&held_record>=0x72&&held_record<=0x76)
+        set_message_(0x268C+held_record,-1);
+    held_item_=held;held_record_=held_record;
+    for(int item:weapons)if(item<56&&item!=held&&read8(address("inventory")+item))for(int step=0;step<4;++step){
+        int record=read8(address("weapon_subid_table")+item);
+        if(!record_due(item,record))break;
         levelup_(item);if(read8(address("weapon_subid_table")+item)==record)break;
         upgrade_message(item);
     }
+}
+// Whether a weapon's version (its record) has the experience to level up to a next one.
+bool Runtime::record_due(int item,int record){
+    if(record<=0||record>0xFF)return false;
+    const uint32_t table=memory_address(0x239BA0u);
+    uint16_t threshold;std::memcpy(&threshold,api_->memory+table+record*0xE0+0x6C,2);
+    uint16_t next;std::memcpy(&next,api_->memory+table+record*0xE0+0x4A,2);
+    return next&&threshold>0&&read32(address("current_weapon_xp_table")+item*4)/32>=threshold;
+}
+// The weapon held, owned, when its version is the game's to level up with its upgrade animation
+// (Hero_UpdateCollectionProgress: the held weapon waits for the hero to be ready, then plays it and
+// levels up as it ends); a version flagged 3 the game never levels, and a goal past 16 bits (the game
+// reads a word, the tables put its low half) the mod's. Else -1.
+int Runtime::held_upgrade(){
+    if(!options_.value("extend_weapon_progression",0)||!levelup_||!progress_)return -1;
+    const int item=read32(address("equipped_weapon"));
+    if(item<=0||item>=56||!read8(address("inventory")+item))return -1;
+    const int record=read8(address("weapon_subid_table")+item);if(record<=0)return -1;
+    const uint8_t* at=api_->memory+memory_address(0x239BA0u)+record*0xE0;
+    int32_t goal;std::memcpy(&goal,at+0x6C,4);
+    return at[0x04]!=3&&(goal>>16)==0?item:-1;
 }
 void Runtime::deaths(const json& state,const openrac_play_status& st){
     if(!options_.value("death_link",0))return;
@@ -984,24 +1113,72 @@ void Runtime::publish(){
         {"native_flags",enabled_?(1|(options_.value("free_challenge_selection",0)?2:0)|(options_.value("no_revisit_reward_change",0)?4:0)):0},{"level",level_}});
     if(journal.goal)bridge_.send(json{{"type","goal"},{"identity",identity_}});
 }
-void Runtime::tick(){arena_restore();openrac_play_status st{};st.size=sizeof st;if(api_->play_status(&st)==0){step(bridge_.snapshot(),st);maktar_landing(st);}}
-// Maktar Nebula's level start (its hint controller, func_L02_00409D78) puts the hero by the bridges'
-// Electrolyzer puzzle in the level's first three frames when the Electrolyzer is owned, the puzzle not
-// done and the hero where the ship lands: in the game it is only won in the arena there. Received from
-// another location, it took the player from his ship at every landing. So while the level loads, and
-// for 30 ticks of play after, the Electrolyzer shows not owned; then it is the player's again.
-void Runtime::maktar_landing(const openrac_play_status& st){
-    const int from=maktar_from_;maktar_from_=st.level;
-    const uint32_t byte=address("inventory")+38;
-    auto release=[&]{if(!maktar_hidden_)return;maktar_hidden_=false;if(maktar_real_>read8(byte))write8(byte,maktar_real_);};
-    if(!enabled_||st.level!=2){release();return;}
-    if(!maktar_hidden_&&(from!=2||st.loads!=maktar_loads_)){
-        maktar_real_=read8(byte);maktar_ticks_=0;
-        if(maktar_real_){maktar_hidden_=true;write8(byte,0);
-            status("ArchipelagoRAC2: Maktar's landing: the Electrolyzer hidden from the bridges' puzzle start");}
+// Boldan's clock tower (UpdateBoldanClock) shows the Nanotech Boost by it on an even hour of its
+// own time (the console's clock, its pvars +0) and hides it on an odd one: the boost is the moby
+// its pvars +0x28 indexes (class 0x11C4), its pvars +0x10 and +0x14 its hands (0xE9F, 0xEA0).
+// Shown is flags (+0x34) 0x41 and 0x2 cleared and 0x1000 set, and the class's collision (its
+// header +0x24, then +0x10) at +0x98. While the hour is odd, the boost not collected (state at most
+// 1) is shown so, as the clock shows it on an even hour.
+void Runtime::boldan_show(){
+    if(!boldan_any_hour||level_!=13)return;
+    const std::string v=api_->version?api_->version:"ntsc";
+    constexpr uint32_t kRam=0x2000000,kSize=0x100;
+    const uint32_t table=api_->relocate_data(v=="ntsc2"?0x1B1ADCu:0x1B1B5Cu);
+    auto u32=[&](uint32_t a){uint32_t x;std::memcpy(&x,api_->memory+a,4);return x;};
+    auto oclass=[&](uint32_t m){int16_t c;std::memcpy(&c,api_->memory+m+0xAA,2);return static_cast<int>(c);};
+    auto fits=[&](uint32_t m){return m!=0&&m<=kRam-kSize;};
+    if(table==0||table>kRam-12)return;
+    const uint32_t first=u32(table),end=u32(table+8);
+    if(!fits(first)||end<=first||end>kRam||(end-first)%kSize)return;
+    const uint32_t count=(end-first)/kSize;
+    for(uint32_t i=0;i<count;++i){
+        const uint32_t vars=u32(first+i*kSize+0x68);
+        if(vars==0||vars>kRam-0x30)continue;
+        const uint32_t minute=u32(vars+0x10),hour=u32(vars+0x14),index=u32(vars+0x28);
+        if(!fits(minute)||!fits(hour)||index>=count||oclass(minute)!=0xE9F||oclass(hour)!=0xEA0)continue;
+        const uint32_t boost=first+index*kSize;
+        if(oclass(boost)!=0x11C4)continue;
+        int32_t at;std::memcpy(&at,api_->memory+vars,4);if(at>12)at-=12;
+        const uint32_t class_data=u32(boost+0x24);
+        if(at<0||at>12||!(at&1)||api_->memory[boost+0x20]>1||class_data==0||class_data>kRam-0x14)return;
+        uint16_t flags;std::memcpy(&flags,api_->memory+boost+0x34,2);
+        const uint16_t shown=static_cast<uint16_t>(((flags&0xFFBE)|0x1000)&0xFFFD);
+        const uint32_t collision=u32(class_data+0x10);
+        std::memcpy(api_->memory+boost+0x34,&shown,2);std::memcpy(api_->memory+boost+0x98,&collision,4);
+        return;
     }
-    maktar_loads_=st.loads;
-    if(maktar_hidden_&&st.phase==OPENRAC_PLAY_PLAYING&&++maktar_ticks_>=30)release();
+}
+void Runtime::tick(){arena_restore();openrac_play_status st{};st.size=sizeof st;if(api_->play_status(&st)==0){step(bridge_.snapshot(),st);landing_hide(st);}}
+// Two level starts take the hero from where the ship lands when an item only an arena there gives is
+// owned: Maktar Nebula's hint controller (func_L02_00409D78) puts him by the bridges' Electrolyzer
+// puzzle in the level's first three frames, the puzzle not done; Joba's spot by the arena's way out
+// (class 4478, its first update) puts him at the Infiltrator lock's gate, its spot not done (in the
+// game the Cage Match's Infiltrator leaves him there). Received from another location, the item took
+// the player from his ship at every landing. So while the level loads, and for 30 ticks of play after,
+// the item shows not owned; then it is the player's again.
+void Runtime::landing_hide(const openrac_play_status& st){
+    const int from=landing_from_;landing_from_=st.level;
+    // Two spots put the hero there at the level's start when an item given there is owned and the
+    // story's byte for the spot is not set (the game sets it once he walks to the spot): Barlow's by
+    // the inventor, the Thermanator (g_map_event_flag_a, 0x1395CA); Oozla's by the Tractor Beam's
+    // seller, the Tractor Beam (0x139653). Received, the item took the player from his ship at every
+    // landing. With it owned the byte is set, and he lands by his ship. (Its ownership is not hidden
+    // as below: Barlow's elevator reads the Thermanator's from the second tick.)
+    for(auto spot:{std::pair<int,uint32_t>{39,0x1395CAu},{46,0x139653u}})
+        if(enabled_&&read8(address("inventory")+spot.first)&&!read8(spot.second))write8(spot.second,1);
+    const int item=st.level==2?38:st.level==11?51:-1;
+    auto release=[&]{if(!landing_hidden_)return;landing_hidden_=false;const uint32_t byte=address("inventory")+landing_item_;
+        if(landing_real_>read8(byte))write8(byte,landing_real_);};
+    if(!enabled_||item<0){release();return;}
+    if(landing_hidden_&&landing_item_!=item)release();
+    if(!landing_hidden_&&(from!=st.level||st.loads!=landing_loads_)){
+        const uint32_t byte=address("inventory")+item;
+        landing_item_=item;landing_real_=read8(byte);landing_ticks_=0;
+        if(landing_real_){landing_hidden_=true;write8(byte,0);
+            status(std::string("ArchipelagoRAC2: ")+(item==38?"Maktar's landing: the Electrolyzer":"Joba's landing: the Infiltrator")+" hidden from the level's start");}
+    }
+    landing_loads_=st.loads;
+    if(landing_hidden_&&st.phase==OPENRAC_PLAY_PLAYING&&++landing_ticks_>=30)release();
 }
 // The Hypnomatic Parts' bytes (hypnomatic_part1..3) are what the gadgets menu ("Hypnomatic: 1/3
 // Parts") and the Hypnotist read: the parts received, the first ones on. On a part's level, while its
@@ -1030,8 +1207,44 @@ int Runtime::got_location(const char* text){
     if(!what.empty()&&what.back()=='!')what.pop_back();
     for(const char* article:{"the ","an ","a "})if(what.rfind(article,0)==0){what.erase(0,std::strlen(article));break;}
     int location=-1;
-    if(what=="Platinum Bolt")location=got_bolt_;
-    else if(what=="Nanoboost")location=got_boost_;
+    // A platinum bolt or boost: the one on this level the game has just turned on (it asks its "You
+    // got" as the pickup happens, before the tick's scan checks it), else the one last checked.
+    auto now=[&](const char* map,const char* table){
+        for(auto& row:data_["check_maps"][map]){const int location=row["location_id"].get<int>();
+            if(read8(address(table)+row["game_value"].get<int>())&&!journal.checks.count(location)
+               &&active_locations_.count(location)&&location/10==level_)return location;}
+        return -1;};
+    // A platinum bolt's "You got" comes (and is copied into the game's message box) just before the
+    // game turns the bolt's record on (platinum_bolt_update): the live platinum bolt (class 0x46E)
+    // nearest the hero, its record its vars' first word (of this level's four).
+    auto touched=[&]()->int{
+        const std::string v=api_->version?api_->version:"ntsc";
+        constexpr uint32_t kRam=0x2000000,kSize=0x100;
+        openrac_pose pose{};pose.size=sizeof pose;
+        if(!api_->hero_pose||api_->hero_pose(&pose)!=OPENRAC_HOOK_OK)return -1;
+        const uint32_t table=api_->relocate_data(v=="ntsc2"?0x1B1ADCu:0x1B1B5Cu);
+        auto u32=[&](uint32_t a){uint32_t x;std::memcpy(&x,api_->memory+a,4);return x;};
+        if(table==0||table>kRam-12)return -1;
+        const uint32_t first=u32(table),end=u32(table+8);
+        if(first==0||first>kRam-kSize||end<=first||end>kRam||(end-first)%kSize)return -1;
+        float best=4.0f*4.0f;int key=-1;
+        for(uint32_t m=first;m<end;m+=kSize){
+            int16_t c;std::memcpy(&c,api_->memory+m+0xAA,2);
+            if(c!=0x46E||api_->memory[m+0x20]>=0x7F)continue;
+            float at[3];std::memcpy(at,api_->memory+m+0x10,sizeof at);
+            const float dx=at[0]-pose.position[0],dy=at[1]-pose.position[1];
+            const uint32_t vars=u32(m+0x68);
+            if(dx*dx+dy*dy>=best||vars==0||vars>kRam-4)continue;
+            const int32_t index=static_cast<int32_t>(u32(vars));
+            if(index>=0&&index<4){best=dx*dx+dy*dy;key=level_*4+index;}
+        }
+        if(key<0)return -1;
+        for(auto& row:data_["check_maps"]["PLAT_BOLT_OFFSET_TO_LOCATION_ID"]){const int location=row["location_id"].get<int>();
+            if(row["game_value"].get<int>()==key&&!read8(address("platinum_bolt_table")+key)&&!journal.checks.count(location)
+               &&active_locations_.count(location))return location;}
+        return -1;};
+    if(what=="Platinum Bolt"){location=now("PLAT_BOLT_OFFSET_TO_LOCATION_ID","platinum_bolt_table");if(location<0)location=touched();if(location>=0)return location;location=got_bolt_;}
+    else if(what=="Nanoboost"){location=now("NANOTECH_OFFSET_TO_LOCATION_ID","nanotech_boost_table");if(location>=0)return location;location=got_boost_;}
     else if(what=="Hypnomatic Part"){for(const auto& part:kParts)if(part.level==level_)location=part.location;}
     else for(const auto& entry:items_){
         const std::string kind=entry.second.value("kind","");const int game_value=entry.second.value("game_value",-1);
@@ -1041,18 +1254,22 @@ int Runtime::got_location(const char* text){
     }
     return location>=0&&got_here_.count(location)?location:-1;
 }
-// The Thief beaten on Siberius (7), the game flies the hero to Tabora (8): on to the Ship Shack (24)
-// instead, Tabora's coordinates received or not. Only ticks in play count as the level before, so
-// Tabora's landing scene is not.
+// The Thief beaten on Siberius (7), the game flies the hero to Tabora (8); Fizzwidget found on Boldan
+// (13), to Aranos Prison (14): on to the Ship Shack (24) instead, the planet's coordinates received
+// or not (its own load does not unlock it, planet_unlock). Only ticks in play count as the level
+// before, so the landing scene is not.
 void Runtime::thief_trip(const openrac_play_status& st){
     if(!enabled_||st.phase!=OPENRAC_PLAY_PLAYING)return;
     const int from=thief_from_;thief_from_=st.level;
-    if(st.level==8&&from==7)api_->play_travel(mod_,24);
+    if((st.level==8&&from==7)||(st.level==14&&from==13))api_->play_travel(mod_,24);
 }
 void Runtime::step(const json& state,const openrac_play_status& st){
+    // Joba's race menu's " ?" (cut while its first race's prize line was drawn) back, as the game has it.
+    if(race_cut_){if(level_==11&&st.level==11&&api_->memory[race_cut_+2]==0)api_->memory[race_cut_+2]=' ';race_cut_=0;}
     try{
         ++frames_;if(error_)return;
         level_=st.level;
+        boldan_show();
         if(state.is_null()||!state.value("connected",false)||!state.value("synced",false)){
             if(!enabled_&&st.level>=0&&st.phase==OPENRAC_PLAY_PLAYING){
                 status("ArchipelagoRAC2: connect and synchronize the sidecar before starting or loading a campaign");
@@ -1069,12 +1286,12 @@ void Runtime::step(const json& state,const openrac_play_status& st){
         // only, and drawing an unowned one held stops the port ("WAD buffer lies outside game RAM").
         if(enabled_&&st.level>=0){int held=read32(address("equipped_weapon"));
             if((held==30&&!count(115))||(held==42&&!count(120)))write32(address("equipped_weapon"),10);
-            if(!trigger_)coords_hold(st.level);parts_tick(st);}
+            if(!trigger_)coords_hold(st.level);else terminal_hold(st.level);parts_tick(st);}
         if(st.level<0||st.phase==OPENRAC_PLAY_LOADING)return;
         if(!enabled_){
             options_=state.at("options");identity_=state.at("identity");
             active_locations_=options_["openrac"]["active_locations"].get<std::set<int>>();
-            bool initializing=!journal.initialized;journal.bind(identity_,fresh_||(new_game_seen_&&st.level==0));new_game_seen_=false;enabled_=true;
+            bool initializing=!journal.initialized;journal.bind(identity_,fresh_||st.level==0);enabled_=true;
             if(initializing){
                 initialize();fresh_=false;
                 for(const auto& event:state.value("death_events",json::array()))journal.deaths.insert(event.at("time").get<double>());
