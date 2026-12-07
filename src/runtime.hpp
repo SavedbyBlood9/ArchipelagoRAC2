@@ -50,6 +50,7 @@ public:
     int32_t item_text_id(int item,int field)const;
     bool location_open(int location)const;
     std::string location_reward(int location);
+    int32_t got_text(int location);
     struct Elevator{uint32_t base=0,moby=0,vars=0;int uid=-1;uint8_t state=0,a=0,b=0,nibble=0;int32_t x9c=0;
         bool same(const Elevator& o)const{return state==o.state&&x9c==o.x9c&&a==o.a&&b==o.b&&nibble==o.nibble;}};
     std::vector<uint8_t> triggers_take(uint32_t base)const;
@@ -134,7 +135,7 @@ private:
     void checkpoint();
     void status(const std::string& text);
     int count(int item) const;
-    void coords_hold(int level);
+    void coords_hold(int level);void terminal_hold(int level);bool in_terminal_room();bool terminal_room_=false;
     void give(int item);
     void check(int location);
     void receive(const json& state);

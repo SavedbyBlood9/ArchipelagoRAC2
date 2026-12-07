@@ -252,6 +252,29 @@ int main(int argc,char** argv){
     memory[0x1A7BC8+2]=1;status.level=1;game.step(state,status);require(memory[0x1A7BC8+2]==1);
     trigger_saw=-1;((void(*)(uint32_t))hooks.at("Moby_ItemRewardTrigger_Update"))(0);
     require(trigger_saw==0&&memory[0x1A7BC8+2]==1);
+    {   // Dobbo's Facility Terminal, no reward trigger, is done at its first update with Hrugis Cloud on
+        // the map. Location 91 not checked: by the ship, the map is left be; in the terminal's room
+        // (the teleporter taken), Hrugis Cloud's byte is off and the terminal done put back to state 0;
+        // out of the room, or on another level, left be (Hrugis Cloud's coordinates not received).
+        const uint32_t table=disc_version=="ntsc2"?0x1B1ADC:0x1B1B5C,first=0x600000,terminal=first+0x100;
+        uint8_t keep[12];std::memcpy(keep,memory.at(table),12);
+        auto put=[&](uint32_t a,uint32_t v){std::memcpy(memory.at(a),&v,4);};
+        put(table,first);put(table+8,first+2*0x100);
+        const int16_t terminal_class=3600;const float terminal_at[3]={315.6f,595.2f,393.9f};
+        std::memcpy(memory.at(terminal+0xAA),&terminal_class,2);std::memcpy(memory.at(terminal+0x10),terminal_at,12);
+        memory[terminal+0x20]=9; // done at the load
+        auto at=[&](float x,float y,float z){hero_at[0]=x;hero_at[1]=y;hero_at[2]=z;};
+        memory[0x1A7BC8+10]=1;at(474,252,409.2f);status.level=9;game.step(state,status);
+        require(!game.journal.checks.count(91)&&memory[0x1A7BC8+10]==1&&memory[terminal+0x20]==9);
+        at(316,586,394.2f);game.step(state,status); // the teleporter taken
+        require(memory[0x1A7BC8+10]==0&&memory[terminal+0x20]==0);
+        memory[terminal+0x20]=1;game.step(state,status);require(memory[0x1A7BC8+10]==0&&memory[terminal+0x20]==1);
+        memory[0x1A7BC8+10]=1;at(474,252,409.2f);game.step(state,status);require(memory[0x1A7BC8+10]==1); // back
+        at(316,586,394.2f);game.step(state,status);require(memory[0x1A7BC8+10]==0);
+        memory[0x1A7BC8+10]=1;status.level=24;game.step(state,status);require(memory[0x1A7BC8+10]==1); // the Ship Shack
+        memory[0x1A7BC8+10]=0;
+        std::memcpy(memory.at(table),keep,12);std::memset(memory.at(first),0,0x200);at(0,0,0);
+    }
     status.level=24;game.step(state,status);
     require(((int(*)())hooks["PlatinumBolts_CountTotal"])()==1);
     memory[0x1A7A28+4]=1;memory[0x1A7A28+5]=1;
@@ -381,6 +404,9 @@ int main(int argc,char** argv){
         status.level=8;game.step(state,status);require(travel==24);
         travel=-1;game.step(state,status);require(travel==-1);
         status.level=24;game.step(state,status);status.level=8;game.step(state,status);require(travel==-1);
+        // Fizzwidget found, the game flies to Aranos Prison: on to the Ship Shack too.
+        status.level=13;game.step(state,status);travel=-1;
+        status.level=14;game.step(state,status);require(travel==24);
         status.level=24;game.step(state,status);
     }
     {   // The part bytes: the parts received (one here), the first ones on; on Damosel its byte off while
@@ -451,8 +477,8 @@ int main(int argc,char** argv){
             {"ntsc2",0x1318,0x133F,0x1302,0x2E13,0x1B08B4,0x1324,0x1321}};
         auto hex=[](int id){char b[16];std::snprintf(b,sizeof b,"T%X",static_cast<unsigned>(id));return std::string(b);};
         for(const auto& d:ids)if(disc_version==d.v){
-            status.level=9;game.step(state,status);require(text_at(text(d.dobbo))==hex(d.dobbo)+" - Reward: Item2");
-            require(text_at(text(d.terminal))==hex(d.terminal)+" - Reward: Hookshot (Friend)"); // the Facility Terminal
+            status.level=9;game.step(state,status);require(text_at(text(d.dobbo))==hex(d.dobbo)+": Item2");
+            require(text_at(text(d.terminal))==hex(d.terminal)+": Hookshot (Friend)"); // the Facility Terminal
             // Notak's worker bots: the location's item in place of their "transmission".
             status.level=6;game.step(state,status);require(text_at(text(d.bots))=="\x12 Buy Item2 for %d bolts.");
             require(text_at(text(d.bots-1))=="You need %d bolts for Item2.");
@@ -466,15 +492,15 @@ int main(int argc,char** argv){
             status.level=19;game.step(state,status);require(text_at(text(mystic))=="You need 16 \x0cMoonstones\x08 for \x0cHookshot (Friend)\x08.");
             require(text_at(text(mystic+1))=="\x12 Trade 16 \x0cMoonstones\x08 for \x0cHookshot (Friend)\x08.");
             status.level=6;game.step(state,status);require(text_at(text(mystic))=="You need 16 \x0cMoonstones\x08 for the \x0cHypnomatic\x08 part.");
-            status.level=18;game.step(state,status);require(text_at(text(d.damosel))==hex(d.damosel)+" - Reward: Hookshot (Friend)");
-            status.level=2;game.step(state,status);require(text_at(text(d.portal))==hex(d.portal)+" - Reward: Hookshot (Friend)");
+            status.level=18;game.step(state,status);require(text_at(text(d.damosel))==hex(d.damosel)+": Hookshot (Friend)");
+            status.level=2;game.step(state,status);require(text_at(text(d.portal))==hex(d.portal)+": Hookshot (Friend)");
             status.level=24;game.step(state,status);require(text_at(text(d.portal))==hex(d.portal)); // elsewhere, the game's
             // The NPCs who sell or trade an item: their prompts with the location's item after them.
             static const struct{const char* v;int shady,hypnotist,plumber,trader,footer;}npc[]={
                 {"ntsc",0x27BC,0x27DA,0x27D6,0x27D4,0x2F3F},{"pal",0x130E,0x132C,0x1328,0x1326,0xE64},
                 {"ntsc2",0x130E,0x132C,0x1328,0x1326,0x2DD5}};
             for(const auto& n:npc)if(disc_version==n.v){
-                const std::string friend_item=" - Reward: Hookshot (Friend)";
+                const std::string friend_item=": Hookshot (Friend)";
                 status.level=11;game.step(state,status);require(text_at(text(n.shady))==hex(n.shady)+friend_item);
                 status.level=18;game.step(state,status);require(text_at(text(n.hypnotist))==hex(n.hypnotist)+friend_item);
                 // Aranos Prison's plumber: the location's item in place of his "Captain Qwark action figure".
@@ -539,6 +565,20 @@ int main(int argc,char** argv){
             game.step(state,status);require(std::strcmp(unknown,"%s ?")==0);
             std::memcpy(memory.data()+joba_index,&second,4);require(text_at(text(d.race))==hex(d.race)&&std::strcmp(unknown,"%s ?")==0);
             std::memcpy(memory.data()+d.index,&first,4);std::memcpy(memory.data()+joba_index,&first,4);std::memset(unknown,0,5);
+        }
+        {   // A coordinates location (Oozla's Maktar Nebula coordinates, location 11), checked: the game's
+            // "Downloading coordinates to Maktar Nebula" (0x11EF + 2) names its item in the "You got" words,
+            // on its level; this game's own coordinates (Notak's location 61: Oozla's), the game's own text
+            // for them ("Downloading coordinates to Oozla").
+            auto unlock=(void(*)(int32_t))hooks.at("Planet_Unlock");
+            state["scouts"]["11"]={{"item",77},{"location",11},{"player",2},{"item_name","Hookshot"},{"player_name","Friend"}};
+            status.level=1;game.step(state,status);
+            require(text_at(text(0x11EF+2))=="T11F1"); // not got yet
+            unlock(2);require(text_at(text(0x11EF+2))=="You got \x0cHookshot (Friend)\x08!");
+            status.level=24;game.step(state,status);require(text_at(text(0x11EF+2))=="T11F1"); // elsewhere
+            state["scouts"]["61"]={{"item",201},{"location",61},{"player",1}};
+            status.level=6;game.step(state,status);unlock(7);
+            require(text_at(text(0x11EF+7))=="T11F0");
         }
         status.level=24;game.step(state,status);
         state.erase("scouts");

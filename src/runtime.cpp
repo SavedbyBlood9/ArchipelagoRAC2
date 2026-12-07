@@ -316,6 +316,7 @@ const int kStoryChallengeLocations[3]={50,100,150};
 const int kStoryCoordinates[3]={6,12,16};
 constexpr int kCoordinatesDownloaded=0x11EF;
 }
+static bool scene_on(int location,int level);
 const char* Runtime::text_of(int32_t id){
     const int32_t at=text_?text_(id):0;
     // The port's text slots are above 0x80000000: negative as an i32, so any address but 0 is one.
@@ -374,6 +375,19 @@ std::string Runtime::location_reward(int location){
     const std::string who=row.value("player_name",std::string());
     return who.empty()?name:name+" ("+who+")";
 }
+// A location's "You got" line: "You got <item>!" in the item's colour, or for this game's own
+// coordinates the game's "Downloading coordinates to <planet>" (text 0x11EF + the planet). 0: none.
+int32_t Runtime::got_text(int location){
+    const auto it=scouts_.find(std::to_string(location));
+    const int self=identity_.is_object()?identity_.value("slot",0):0;
+    if(it!=scouts_.end()&&it->is_object()&&it->value("player",0)==self){
+        const auto own=items_.find(it->value("item",0));
+        const int planet=own!=items_.end()&&own->second.value("kind","")=="CoordData"?own->second.value("game_value",-1):-1;
+        if(planet>=1&&planet<=20)return text_(kCoordinatesDownloaded+planet);
+    }
+    const std::string name=location_reward(location);
+    return name.empty()?0:text_put("You got \x0c"+name+"\x08!");
+}
 int32_t Runtime::text(int32_t id){
     if(!enabled_||(id>=0x7F10&&id<0x7F18))return text_(id);
     const std::string v=api_->version?api_->version:"ntsc";
@@ -423,7 +437,8 @@ int32_t Runtime::text(int32_t id){
         }
     }
     // The Giant Clank pads (Dobbo's to its orbit's Thug Leader, Damosel's to the Mothership) and
-    // Maktar's portal to the Jamming Array: their notice, then " - Reward: X" (RAC1's Giant Clank).
+    // Maktar's portal to the Jamming Array: their notice, then ": X" (the bar is one line and does not
+    // wrap: " - Reward: X" ran a long notice off its edge).
     if(disc){
         int location=-1;
         auto planet_location=[&](int p){auto it=planet_locations_.find(p);return it!=planet_locations_.end()?it->second:-1;};
@@ -483,18 +498,26 @@ int32_t Runtime::text(int32_t id){
                         if(at==std::string::npos&&(at=text.find(word))!=std::string::npos)n=std::strlen(word);
                     if(at==std::string::npos){at=text.find("transmission");n=12;}
                     if(at!=std::string::npos){if(const int32_t put=text_put(text.replace(at,n,name)))return put;}
-                    else if(const int32_t put=text_put(text+" - Reward: "+name))return put;
+                    else if(const int32_t put=text_put(text+": "+name))return put;
                 }
                 // Else the reward after it (the bar is one line: the game's \x01 there is no line break).
-                else if(const int32_t at=text_put(std::string(notice)+" - Reward: "+name))return at;
+                else if(const int32_t at=text_put(std::string(notice)+": "+name))return at;
             }
         }
         // The game's "You got the <Dynamo>!" (an item, a part, a platinum bolt, a boost got): the item
         // of the location it was got at, in the item's colour.
         if(const char* got=text_of(id)){
             const int location=got_location(got);
-            const std::string name=location>=0?location_reward(location):"";
-            if(!name.empty()){if(const int32_t at=text_put("You got \x0c"+name+"\x08!"))return at;}
+            if(location>=0){if(const int32_t at=got_text(location))return at;}
+        }
+        // A coordinates location's "Downloading coordinates to <planet>" (its scene's, as it is
+        // checked): the location's item instead, in the "You got" words.
+        if(id>kCoordinatesDownloaded&&id<=kCoordinatesDownloaded+20){
+            const auto found=planet_locations_.find(id-kCoordinatesDownloaded);
+            const int location=found!=planet_locations_.end()?found->second:-1;
+            if(location>=0&&got_here_.count(location)&&scene_on(location,level_)){
+                if(const int32_t at=got_text(location))return at;
+            }
         }
         // The arenas' "You have earned the <Gravity Boots>" screens, in the item's colour, at the win
         // (the location checked by then): the location's item there (Maktar's Electrolyzer, Joba's
@@ -664,6 +687,51 @@ void Runtime::coords_hold(int level){
         if(scene_on(location,level)&&!journal.checks.count(location)){if(read8(on))write8(on,0);}
         else if(!read8(on)&&coords&&count(coords))write8(on,1);
     }
+}
+// Dobbo's Facility Terminal (UpdateDobboPaidOfferNpc, class 3600) is no reward trigger: at its first
+// update, as the level loads, it is done (state 9: its sale, the robot and the glide pad after it
+// skipped) when Hrugis Cloud's byte of the map is on. Its room is reached only by the teleporter by
+// the ship (it lands the hero at (316, 586, 394), the terminal at (315.6, 595.2, 393.9)). So, the
+// terminal's location not checked, Hrugis Cloud is off the map only while the hero is in that room:
+// the teleporter taken, the byte is off and a terminal done is put back to state 0, to start its sale
+// now; out of the room (the teleporter back, the Ship Shack's shortcut, another level), Hrugis
+// Cloud's coordinates received, the byte is on again.
+bool Runtime::in_terminal_room(){
+    constexpr uint32_t kRam=0x2000000,kSize=0x100;constexpr float kRoom=40.0f;
+    if(!api_->hero_pose||!api_->relocate_data)return false;
+    openrac_pose pose{};pose.size=sizeof pose;
+    if(api_->hero_pose(&pose)!=OPENRAC_HOOK_OK)return false;
+    const std::string v=api_->version?api_->version:"ntsc";
+    const uint32_t table=api_->relocate_data(v=="ntsc2"?0x1B1ADCu:0x1B1B5Cu);
+    auto u32=[&](uint32_t a){uint32_t x;std::memcpy(&x,api_->memory+a,4);return x;};
+    if(table==0||table>kRam-12)return false;
+    const uint32_t first=u32(table),end=u32(table+8);
+    if(first==0||first>kRam-kSize||end<=first||end>kRam||(end-first)%kSize)return false;
+    for(uint32_t m=first;m<end;m+=kSize){
+        int16_t c;std::memcpy(&c,api_->memory+m+0xAA,2);
+        uint8_t& state=api_->memory[m+0x20];
+        if(c!=3600||state>=0x7F)continue;
+        float at[3];std::memcpy(at,api_->memory+m+0x10,sizeof at);
+        const float dx=at[0]-pose.position[0],dy=at[1]-pose.position[1],dz=at[2]-pose.position[2];
+        if(dx*dx+dy*dy+dz*dz>kRoom*kRoom)return false;
+        if(state==9){state=0;status("ArchipelagoRAC2: Dobbo's Facility Terminal, its location not checked: its sale started again");}
+        return true;
+    }
+    return false;
+}
+void Runtime::terminal_hold(int level){
+    constexpr int kHrugis=10;
+    const auto found=planet_locations_.find(kHrugis);
+    if(found==planet_locations_.end()||!active_locations_.count(found->second))return;
+    const uint32_t on=address("unlocked_planets")+kHrugis;
+    int coords=0;
+    for(const auto& entry:items_)
+        if(entry.second.value("kind","")=="CoordData"&&entry.second.value("game_value",-1)==kHrugis){coords=entry.first;break;}
+    const bool room=scene_on(found->second,level)&&!journal.checks.count(found->second)&&in_terminal_room();
+    if(room){if(read8(on))write8(on,0);}
+    else if(!read8(on)&&coords&&count(coords))write8(on,1);
+    if(room!=terminal_room_){terminal_room_=room;
+        status(room?"ArchipelagoRAC2: in Dobbo's Facility Terminal's room: Hrugis Cloud off the map":"ArchipelagoRAC2: out of Dobbo's Facility Terminal's room");}
 }
 // With the hook point: the planet bytes of this level's locations not checked are off only while a
 // reward trigger's update runs (it deletes itself, unplayed, when its planet is on the map), then
@@ -1186,13 +1254,14 @@ int Runtime::got_location(const char* text){
     }
     return location>=0&&got_here_.count(location)?location:-1;
 }
-// The Thief beaten on Siberius (7), the game flies the hero to Tabora (8): on to the Ship Shack (24)
-// instead, Tabora's coordinates received or not. Only ticks in play count as the level before, so
-// Tabora's landing scene is not.
+// The Thief beaten on Siberius (7), the game flies the hero to Tabora (8); Fizzwidget found on Boldan
+// (13), to Aranos Prison (14): on to the Ship Shack (24) instead, the planet's coordinates received
+// or not (its own load does not unlock it, planet_unlock). Only ticks in play count as the level
+// before, so the landing scene is not.
 void Runtime::thief_trip(const openrac_play_status& st){
     if(!enabled_||st.phase!=OPENRAC_PLAY_PLAYING)return;
     const int from=thief_from_;thief_from_=st.level;
-    if(st.level==8&&from==7)api_->play_travel(mod_,24);
+    if((st.level==8&&from==7)||(st.level==14&&from==13))api_->play_travel(mod_,24);
 }
 void Runtime::step(const json& state,const openrac_play_status& st){
     // Joba's race menu's " ?" (cut while its first race's prize line was drawn) back, as the game has it.
@@ -1217,7 +1286,7 @@ void Runtime::step(const json& state,const openrac_play_status& st){
         // only, and drawing an unowned one held stops the port ("WAD buffer lies outside game RAM").
         if(enabled_&&st.level>=0){int held=read32(address("equipped_weapon"));
             if((held==30&&!count(115))||(held==42&&!count(120)))write32(address("equipped_weapon"),10);
-            if(!trigger_)coords_hold(st.level);parts_tick(st);}
+            if(!trigger_)coords_hold(st.level);else terminal_hold(st.level);parts_tick(st);}
         if(st.level<0||st.phase==OPENRAC_PLAY_LOADING)return;
         if(!enabled_){
             options_=state.at("options");identity_=state.at("identity");
