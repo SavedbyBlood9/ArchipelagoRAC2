@@ -16,6 +16,7 @@ public:
     json identity;
     std::size_t cursor = 0;
     std::set<int> checks;
+    std::vector<int> order; // the checks in the order they were made (the Item Log's, newest first)
     bool goal = false;
     bool initialized = false;
     std::vector<int> applied;
@@ -30,6 +31,7 @@ public:
         identity = data.at("identity");
         cursor = data.at("cursor").get<std::size_t>();
         checks = data.at("checks").get<std::set<int>>();
+        order = data.value("order",std::vector<int>{});
         applied = data.at("applied").get<std::vector<int>>();
         visited = data.value("visited",std::set<int>{});
         deaths = data.value("deaths",std::set<double>{});
@@ -39,7 +41,7 @@ public:
     }
     std::string serialize() const {
         return json{{"format",1},{"identity",identity},{"cursor",cursor},
-                    {"checks",checks},{"applied",applied},{"goal",goal},{"visited",visited},{"deaths",deaths}}.dump();
+                    {"checks",checks},{"order",order},{"applied",applied},{"goal",goal},{"visited",visited},{"deaths",deaths}}.dump();
     }
     void bind(const json& current, bool fresh) {
         if (initialized) {
@@ -69,7 +71,9 @@ public:
     }
     bool check(int id, const std::set<int>& active) {
         if (!initialized || !active.count(id)) throw std::runtime_error("Inactive APRac2 location");
-        return checks.insert(id).second;
+        if (!checks.insert(id).second) return false;
+        order.push_back(id);
+        return true;
     }
 };
 }

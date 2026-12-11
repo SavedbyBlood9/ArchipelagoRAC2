@@ -26,5 +26,10 @@ int main() {
     rejects([&]{save.bind(json{{"seed","other"},{"team",0},{"slot",1}},false);});
     rejects([&]{save.receive({10,301,304},give,store);});
     require(bolts==20000);
+    // The checks' order is kept with the save; a save from before it has none (its checks stay).
+    require(save.check(11,{10,11})&&save.order==std::vector<int>({10,11}));
+    rac2ap::Journal again;again.restore(save.serialize());require(again.order==std::vector<int>({10,11}));
+    auto old=json::parse(save.serialize());old.erase("order");
+    again.restore(old.dump());require(again.order.empty()&&again.checks.size()==2);
     std::cout<<"item replay, save rollback, disabled checks and seed binding passed\n";
 }

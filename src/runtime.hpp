@@ -36,6 +36,23 @@ public:
     void arena_pad(const uint8_t* report,int size);
     void item_colors(int32_t id,uint32_t first,uint32_t second,uint32_t tint);
     void hero_update();
+    // Checks not in the pool yet (check_hooks.cpp): their hooks only say in the log what they saw.
+    void checks_install();
+    void checks_tick(const openrac_play_status& st);
+    void check_seen(const std::string& what);
+    void check_race(int32_t course);
+    void check_arena(const char* where,int32_t challenge);
+    uint32_t check_crystals()const;
+    void check_crystal(uint32_t before);
+    void check_mods(uint8_t* out)const;
+    void check_mod_bought(const uint8_t* before);
+    void check_ship_bought(uint32_t before);
+    int check_record(int32_t item)const;
+    void check_upgrade(int32_t item,int before);
+    void check_nanotech();
+    int nanotech_levels_=-1;
+    unsigned nanotech_loads_=~0u;
+    void thruster_worn();
     // The texts of what a location gives (Text_ById): a vendor's slot, a giver's sale, a spaceship
     // challenge's reward, named as its scouted item.
     int32_t text(int32_t id);
@@ -51,10 +68,12 @@ public:
     bool location_open(int location)const;
     std::string location_reward(int location);
     int32_t got_text(int location);
-    struct Elevator{uint32_t base=0,moby=0,vars=0;int uid=-1;uint8_t state=0,a=0,b=0,nibble=0;int32_t x9c=0;
+    struct Elevator{uint32_t base=0,moby=0,vars=0,count=0;int uid=-1;uint8_t state=0,a=0,b=0,nibble=0;int32_t x9c=0;
         bool same(const Elevator& o)const{return state==o.state&&x9c==o.x9c&&a==o.a&&b==o.b&&nibble==o.nibble;}};
-    std::vector<uint8_t> triggers_take(uint32_t base)const;
+    std::vector<uint8_t> triggers_take(uint32_t base,uint32_t count)const;
+    bool moby_pool(uint32_t& first,uint32_t& count)const;
     bool elevator_of(uint32_t inventor,Elevator& e)const;
+    void elevator_read(Elevator& e)const;
     void elevator_put(const Elevator& e);
     void (*hero_)(void)=nullptr;
     void progression();
@@ -136,6 +155,14 @@ private:
     void status(const std::string& text);
     int count(int item) const;
     void coords_hold(int level);void terminal_hold(int level);bool in_terminal_room();bool terminal_room_=false;
+    void jamming_hold(int level);
+    void booth_hold(int level);bool by_booth();
+#ifdef OPENRAC_UI_LIST
+public:
+    void item_log(int page);
+private:
+#endif
+    void silo_hold(const openrac_play_status& st);int silo_from_=-1,silo_ticks_=0;uint32_t silo_loads_=~0u;
     void give(int item);
     void check(int location);
     void receive(const json& state);

@@ -2,7 +2,7 @@
   "format": 2,
   "id": "archipelago-rac2",
   "name": "ArchipelagoRAC2",
-  "version": "0.6.17",
+  "version": "0.6.18",
   "author": "ArchipelagoRAC2 contributors; based on APRac2 by evilwb / Will Becker",
   "description": "Experimental Archipelago multiworld for Going Commando USA v1.01 and v2.00, and Locked & Loaded PAL. Gameplay decisions run in the mod using OpenRAC API 1.40 queries; no private host overrides or activation bytes. Based on evilwb/APRac2.",
   "license": "MIT",
@@ -24,6 +24,7 @@
     "Save_NewGame",
     "Moby_CountKill",
     "Weapon_LevelUp",
+    "Item_Upgrade",
     "Vendor_BuildList",
     "Vendor_Price",
     "Moby_DynamoPickup_Update",
@@ -46,7 +47,9 @@
     "Moby_PrisonController_Update",
     "Moby_SiberiusThief_Update",
     "Moby_BoldanCutscene_Update",
-    "Moby_HypnomaticPart_Update"
+    "Moby_HypnomaticPart_Update",
+    "Moby_ItemRewardTrigger_Update",
+    "Moby_BoldanClock_Update"
   ],
   "settings": [
     {
