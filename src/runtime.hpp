@@ -17,6 +17,10 @@ public:
     // Boldan Nanotech at any hour (boldan_nanotech_any_hour): the boost by Boldan's clock tower shown
     // on an odd hour too.
     bool boldan_any_hour=false;
+    // Reward models (reward_models): the model of what a location gives at its pickup and in the
+    // vendors' menus (reward_models.h); off, the game's own models.
+    bool reward_models=true;
+    int reward_model(int kind,int level,int key);
     void boldan_show();
     void (*boldan_clock_)(uint32_t)=nullptr;
     ~Runtime();
@@ -90,6 +94,7 @@ public:
     bool active() const { return enabled_; }
     // Each tick, after step: an arena's item hidden from Maktar's and Joba's level starts.
     void landing_hide(const openrac_play_status& st);
+    void platinum_quick(int level);
 private:
     const openrac_api* api_;
     openrac_mod* mod_;

@@ -6,12 +6,36 @@
 #include <cstring>
 #include <stdexcept>
 #include "runtime.hpp"
+#include "reward_models.h"
 #include "native_data.hpp"
 #include "disc.hpp"
 
 namespace rac2ap {
 namespace {
 Runtime* current=nullptr;
+// The reward models' callbacks (reward_models.h). A fault there leaves the game's own model.
+int reward_model_resolve(void* context,int kind,int level,int key){
+    try{return static_cast<Runtime*>(context)->reward_model(kind,level,key);}catch(...){return -1;}
+}
+// The header's USA v1.01 addresses on this disc, as the item randomizer's discs2.h has them: the
+// vendor menu's state, the menu on screen, the weapon records, the weapons' subids and the moby table.
+const openrac_api* reward_api=nullptr;
+uint32_t reward_model_address(void* context,uint32_t primary){
+    (void)context;
+    const openrac_api* api=reward_api;
+    const std::string v=api->version?api->version:"ntsc";
+    const bool pal=v=="pal",ntsc2=v=="ntsc2";
+    uint32_t value=primary;
+    switch(primary){
+        case 0x21F240u:value=ntsc2?0x21F1C0u:primary;break;
+        case 0x1A8BB0u:value=pal?0x1A8C60u:primary;break;
+        case 0x239BA0u:value=ntsc2?0x239B20u:primary;break;
+        case 0x139568u:value=pal?0x1395E8u:primary;break;
+        case 0x1B1B5Cu:value=ntsc2?0x1B1ADCu:primary;break;
+        default:break;
+    }
+    return api->relocate_data(value);
+}
 template<class F>void protect(F&& fn){try{fn();}catch(const std::exception& e){current->fault(e.what());}catch(...){current->fault("Unknown exception in native hook");}}
 void hook_give(int32_t id){protect([&]{current->item_give(id);});}
 int32_t hook_equip(int32_t id){int32_t result=0;protect([&]{result=current->item_equip(id);});return result;}
@@ -193,6 +217,13 @@ void Runtime::install(){
         text_game_=reinterpret_cast<int32_t(*)(int32_t)>(api_->function(
             v=="pal"?"func_002898E8":v=="ntsc2"?"func_002899F8":"func_00288FB8"));
     }else text_=nullptr;
+    // The reward models (reward_models.h): optional; without model rendering or the vendor hooks the
+    // game's own models stay.
+    reward_api=api_;
+    if(reward_models&&aprac2_rm_install(api_,mod_,this,reward_model_resolve,reward_model_address)!=0){
+        reward_models=false;
+        status("ArchipelagoRAC2: Reward models are off: this OpenRAC lacks model rendering or the vendor hooks");
+    }
     take("Moby_CountKill","void(u32,i32)",(void*)hook_kill,(void**)&kill_);
     take("Weapon_LevelUp","void(i32)",(void*)hook_levelup,(void**)&original_levelup);
     take("Vendor_BuildList","void(i32)",(void*)hook_vendor,(void**)&vendor_);
@@ -1385,7 +1416,42 @@ void Runtime::boldan_show(){
         return;
     }
 }
-void Runtime::tick(){arena_restore();openrac_play_status st{};st.size=sizeof st;if(api_->play_status(&st)==0){checks_tick(st);step(bridge_.snapshot(),st);landing_hide(st);}}
+void Runtime::tick(){arena_restore();openrac_play_status st{};st.size=sizeof st;if(api_->play_status(&st)==0){aprac2_rm_enable(reward_models&&enabled_);checks_tick(st);step(bridge_.snapshot(),st);landing_hide(st);platinum_quick(st.level);}}
+// A platinum bolt (platinum_bolt_update, class 0x46E, each level's own copy) touched plays its pickup
+// scene (teleporter_start_arrival: a fade, the hero facing it with his animation 0x7B, the camera
+// held) unless the short at +0xC of its vars is set: then it is checked at once, as the hero touches
+// it (its sound, its "You got", the count on the screen). So, a platinum bolt whose location's item
+// (scouted) is not this game's Platinum Bolt has it set, and its item comes with no scene. Its
+// location: the bolt's index (the first word of its vars) plus the level's times four.
+void Runtime::platinum_quick(int level){
+    if(!enabled_||level<0||!api_->memory)return;
+    const std::string v=api_->version?api_->version:"ntsc";
+    constexpr uint32_t kRam=0x2000000,kSize=0x100,kQuick=0xC;
+    auto u32=[&](uint32_t a){uint32_t x;std::memcpy(&x,api_->memory+a,4);return x;};
+    const uint32_t table=api_->relocate_data(v=="ntsc2"?0x1B1ADCu:0x1B1B5Cu);
+    if(table==0||table>kRam-12)return;
+    const uint32_t first=u32(table),end=u32(table+8);
+    if(first==0||first>kRam-kSize||end<=first||end>kRam||(end-first)%kSize)return;
+    const int self=identity_.is_object()?identity_.value("slot",0):0;
+    for(uint32_t m=first;m<end;m+=kSize){
+        int16_t c;std::memcpy(&c,api_->memory+m+0xAA,2);
+        if(c!=0x46E||api_->memory[m+0x20]>=0x7F)continue;
+        const uint32_t vars=u32(m+0x68);
+        if(vars==0||vars>kRam-0x10)continue;
+        const int32_t index=static_cast<int32_t>(u32(vars));
+        if(index<0||index>=4)continue;
+        const int key=level*4+index;
+        for(auto& row:data_["check_maps"]["PLAT_BOLT_OFFSET_TO_LOCATION_ID"]){
+            if(row["game_value"].get<int>()!=key)continue;
+            const int location=row["location_id"].get<int>();
+            const auto it=scouts_.find(std::to_string(location));
+            if(!location_open(location)||it==scouts_.end()||!it->is_object())break;
+            if(it->value("player",0)==self&&it->value("item",0)==301)break; // this game's Platinum Bolt
+            const uint16_t quick=1;std::memcpy(api_->memory+vars+kQuick,&quick,2);
+            break;
+        }
+    }
+}
 // Three level starts take the hero from where the ship lands when an item given there is owned: Maktar Nebula's hint controller (func_L02_00409D78) puts him by the bridges' Electrolyzer
 // puzzle in the level's first three frames, the puzzle not done; Joba's spot by the arena's way out
 // (class 4478, its first update) puts him at the Infiltrator lock's gate, its spot not done (in the
@@ -1424,6 +1490,33 @@ void Runtime::landing_hide(const openrac_play_status& st){
 // its pickup is there, and the byte turned on there (the pickup picked up) is that location checked.
 static const struct{int location,level;const char* key;}kParts[3]={
     {171,17,"hypnomatic_part1"},{181,18,"hypnomatic_part2"},{191,19,"hypnomatic_part3"}};
+// The location of a place the reward models draw (reward_models.h's kinds and keys, the item
+// randomizer's), -1 none: a giver's or a vendor's by its item, a platinum bolt's (level * 4 + its
+// index) and a Nanotech Boost's by their bytes, Tabora's (0) and Aranos Prison's (1) wrench seller,
+// the parts by kParts. Its model: this game's item's, another player's the multicoloured bolt; none
+// once the location is checked or when it is not scouted.
+int Runtime::reward_model(int kind,int level,int key){
+    (void)level;
+    if(!reward_models||!enabled_)return -1;
+    auto mapped=[&](const char* map){
+        for(auto& row:data_["check_maps"][map])if(row["game_value"].get<int>()==key)return row["location_id"].get<int>();
+        return -1;};
+    int location=-1;
+    switch(kind){
+        case 0:case 1:case 4:case 5:{auto it=item_locations_.find(key);if(it!=item_locations_.end())location=it->second;break;}
+        case 3:location=mapped("PLAT_BOLT_OFFSET_TO_LOCATION_ID");break;
+        case 8:location=mapped("NANOTECH_OFFSET_TO_LOCATION_ID");break;
+        case 9:location=key==0?86:key==1?143:-1;break;
+        case 10:location=key>=0&&key<3?kParts[key].location:-1;break;
+        default:break;
+    }
+    if(location<0||!location_open(location))return -1;
+    const auto it=scouts_.find(std::to_string(location));
+    if(it==scouts_.end()||!it->is_object())return -1;
+    const int self=identity_.is_object()?identity_.value("slot",0):0;
+    if(it->value("player",0)!=self)return APRAC2_RM_OTHER_PLAYER;
+    return aprac2_rm_ap_item(it->value("item",0));
+}
 void Runtime::parts_tick(const openrac_play_status& st){
     if(!enabled_){parts_level_=-1;return;}
     const bool playing=st.phase==OPENRAC_PLAY_PLAYING||st.phase==OPENRAC_PLAY_SCENE;

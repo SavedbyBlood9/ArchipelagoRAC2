@@ -707,6 +707,29 @@ int main(int argc,char** argv){
                     hero_at[0]=100;hero_at[1]=200;hero_at[2]=50;
                     require(text_at(text(0x124B))=="You got \x0cHookshot (Friend)\x08!");
                     hero_at[1]=100;require(text_at(text(0x124B))=="You got a \x0cPlatinum Bolt\x08!");
+                    // The bolt whose location's item is no Platinum Bolt of this game is checked with no
+                    // pickup scene (+0xC of its vars set); the other (location 13, this game's Platinum
+                    // Bolt) keeps the game's scene.
+                    const json kept13=state["scouts"].contains("13")?state["scouts"]["13"]:json();
+                    state["scouts"]["13"]={{"item",301},{"location",13},{"player",1}};game.step(state,status);
+                    game.platinum_quick(1);
+                    uint16_t quick=0;std::memcpy(&quick,memory.at(vars+0x10+0xC),2);require(quick==1);
+                    std::memcpy(&quick,memory.at(vars+0xC),2);require(quick==0);
+                    // The reward models' place lookup: the bolt of key 5 (location 14) gives another player's
+                    // item, the multicoloured bolt; key 6 (location 13) this game's Platinum Bolt, the
+                    // catalogue's 18; a checked location or the option off, the game's own (-1). (This
+                    // host has no model rendering, so install turned the option off: on again here.)
+                    const bool models_installed=game.reward_models;require(!models_installed);game.reward_models=true;
+                    require(game.reward_model(3,1,5)==101);
+                    require(game.reward_model(3,1,6)==18);
+                    require(game.reward_model(3,1,999)==-1);
+                    game.reward_models=false;require(game.reward_model(3,1,5)==-1);game.reward_models=true;
+
+                    {const bool had14=game.journal.checks.count(14)!=0;game.journal.checks.insert(14);
+                     require(game.reward_model(3,1,5)==-1);if(!had14)game.journal.checks.erase(14);}
+                    game.reward_models=models_installed;
+                    if(kept13.is_null())state["scouts"].erase("13");else state["scouts"]["13"]=kept13;
+                    std::memset(memory.at(vars),0,0x20);
                     std::memcpy(memory.at(table),keep,12);std::memset(memory.at(first),0,0x200);hero_at[0]=hero_at[1]=hero_at[2]=0;
                 }
             }
