@@ -2,7 +2,7 @@
   "format": 2,
   "id": "archipelago-rac2",
   "name": "ArchipelagoRAC2",
-  "version": "0.6.17",
+  "version": "0.6.20",
   "author": "ArchipelagoRAC2 contributors; based on APRac2 by evilwb / Will Becker",
   "description": "Experimental Archipelago multiworld for Going Commando USA v1.01 and v2.00, and Locked & Loaded PAL. Gameplay decisions run in the mod using OpenRAC API 1.40 queries; no private host overrides or activation bytes. Based on evilwb/APRac2.",
   "license": "MIT",
@@ -24,8 +24,11 @@
     "Save_NewGame",
     "Moby_CountKill",
     "Weapon_LevelUp",
+    "Item_Upgrade",
     "Vendor_BuildList",
     "Vendor_Price",
+    "Vendor_Preview",
+    "Vendor_DrawList",
     "Moby_DynamoPickup_Update",
     "Moby_TractorBeamSeller_Update",
     "Moby_BoxBreakerPickup_Update",
@@ -46,7 +49,9 @@
     "Moby_PrisonController_Update",
     "Moby_SiberiusThief_Update",
     "Moby_BoldanCutscene_Update",
-    "Moby_HypnomaticPart_Update"
+    "Moby_HypnomaticPart_Update",
+    "Moby_ItemRewardTrigger_Update",
+    "Moby_BoldanClock_Update"
   ],
   "settings": [
     {
@@ -62,6 +67,13 @@
       "type": "bool",
       "default": true,
       "description": "The game names a location's scouted item where it names the item it sells or pays: the vendors' slots, the NPCs' sales and trades, the spaceship challenges, the first hoverbike races, the arenas, the Giant Clank pads, the Jamming Array, Dobbo's Facility Terminal and Notak's worker bots (another player's as \"Item (Player)\"). Off: the game's own words."
+    },
+    {
+      "key": "reward_models",
+      "name": "Reward models",
+      "type": "bool",
+      "default": true,
+      "description": "Platinum Bolt, Nanotech Boost, gadget, apartment, Hypnomatic Part and wrench-upgrade pickups and the Megacorp and Gadgetron vendors show the model of what their location gives (another player's item as a multicoloured Platinum Bolt), once tools/reward_models/generate.py has made the models from your own game data. Off, or the models not made: the game's own models. Reload the mod after changing this option."
     },
     {
       "key": "boldan_nanotech_any_hour",
