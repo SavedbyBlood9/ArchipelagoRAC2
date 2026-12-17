@@ -3,7 +3,7 @@ from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 root = Path(__file__).resolve().parents[1]
 source = root / 'apworld/rac2_openrac'
-out = root / 'dist/ArchipelagoRAC2.apworld'
+out = root / 'dist/rac2_openrac.apworld'
 out.parent.mkdir(parents=True, exist_ok=True)
 (source / 'CREDITS.md').write_text((root / 'CREDITS.md').read_text(), encoding='utf-8')
 with ZipFile(out, 'w', ZIP_DEFLATED) as archive:
