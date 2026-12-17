@@ -2,7 +2,7 @@
   "format": 2,
   "id": "archipelago-rac2",
   "name": "ArchipelagoRAC2",
-  "version": "0.6.20",
+  "version": "0.7.0",
   "author": "ArchipelagoRAC2 contributors; based on APRac2 by evilwb / Will Becker",
   "description": "Experimental Archipelago multiworld for Going Commando USA v1.01 and v2.00, and Locked & Loaded PAL. Gameplay decisions run in the mod using OpenRAC API 1.40 queries; no private host overrides or activation bytes. Based on evilwb/APRac2.",
   "license": "MIT",
@@ -20,15 +20,18 @@
     "Planet_Unlock",
     "PlatinumBolts_CountTotal",
     "Hero_UpdateCollectionProgress",
+    "Hero_Update",
     "Save_Serialize",
     "Save_NewGame",
     "Moby_CountKill",
     "Weapon_LevelUp",
     "Item_Upgrade",
+    "Item_Colors",
     "Vendor_BuildList",
     "Vendor_Price",
     "Vendor_Preview",
     "Vendor_DrawList",
+    "Text_ById",
     "Moby_DynamoPickup_Update",
     "Moby_TractorBeamSeller_Update",
     "Moby_BoxBreakerPickup_Update",
@@ -54,6 +57,30 @@
     "Moby_BoldanClock_Update"
   ],
   "settings": [
+    {
+      "key": "server",
+      "name": "Server",
+      "type": "string",
+      "default": "archipelago.gg:38281",
+      "max_length": 128,
+      "description": "The room's address, as its page shows it: host:port (wss:// is tried first, then ws://), or with ws:// or wss:// to use only that."
+    },
+    {
+      "key": "slot",
+      "name": "Slot name",
+      "type": "string",
+      "default": "${player_name}",
+      "max_length": 16,
+      "description": "Your slot's name: the name in your player YAML."
+    },
+    {
+      "key": "password",
+      "name": "Password",
+      "type": "string",
+      "default": "",
+      "max_length": 64,
+      "description": "The room's password, blank for none."
+    },
     {
       "key": "enable_gameplay",
       "name": "Experimental native gameplay",
@@ -81,21 +108,6 @@
       "type": "bool",
       "default": false,
       "description": "The Nanotech Boost by Boldan's clock tower, which the game shows only on an even-numbered hour of the console's clock, can be collected at any hour. The clock keeps its own time, hands and chimes."
-    },
-    {
-      "key": "bridge_port",
-      "name": "Local client port",
-      "type": "int",
-      "default": 38282,
-      "min": 1,
-      "max": 65535
-    },
-    {
-      "key": "bridge_token",
-      "name": "Local client token",
-      "type": "string",
-      "default": "",
-      "description": "Paste the token printed by the ArchipelagoRAC2 sidecar console."
     }
   ]
 }

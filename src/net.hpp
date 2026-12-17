@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The few socket calls the bridge and its test need, on Winsock (Windows) and POSIX (Linux, macOS,
-// Android). Writes never raise SIGPIPE: a sidecar that goes away must not take the game with it.
+// Android). Writes never raise SIGPIPE: a server that goes away must not take the game with it.
 #pragma once
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -15,6 +15,7 @@
 #include <arpa/inet.h>
 #include <cerrno>
 #include <fcntl.h>
+#include <netdb.h>
 #include <netinet/in.h>
 #include <sys/select.h>
 #include <sys/socket.h>

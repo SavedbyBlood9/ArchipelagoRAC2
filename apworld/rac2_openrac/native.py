@@ -1,4 +1,4 @@
-"""Versioned native seed contract shared by the generator and sidecar client."""
+"""Versioned native seed contract shared by the generator and the mod's client (src/session.cpp)."""
 FORMAT = 1
 GAME = 'Ratchet & Clank 2'
 OPTION_KEYS = (

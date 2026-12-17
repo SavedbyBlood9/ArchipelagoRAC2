@@ -1,14 +1,14 @@
-# ArchipelagoRAC2 0.6.20 (API preview)
+# ArchipelagoRAC2 0.7.0 (API preview)
 
 Archipelago multiworld for Going Commando USA v1.01 and v2.00 and Locked & Loaded PAL SCES_516.07 on OpenRAC. Original APRac2 game identity, item/location IDs, YAML options and access logic are retained.
 
-**Players run the Python client (`client/client.py`, below) next to the game while they play.** The mod in OpenRAC talks only to that client on this computer, and the client connects to the Archipelago server. Without it running, no items arrive and no checks are sent.
+**The mod connects to the Archipelago room itself** (from 0.7.0): set its Server, Slot name and Password settings in the OpenRAC launcher, as for the Ratchet & Clank Archipelago mod. No separate Python client runs.
 
 This version moves the twenty private gameplay overrides into mod-owned decisions using the proposed OpenRAC gameplay-query API 1.40. It uses generic SDK hook names and no activation bytes, private packaging aliases, generated game-function bodies or host-patch installer.
 
 **API 1.40 and the hooks this build needs are in OpenRAC's dev launcher (`v1.1.1-dev.1291` and later) but not yet in a stable release.** Until OpenRAC publishes them, use the dev launcher or a host built from `develop`. Once released, the same mod runs on a stock OpenRAC without a separate APRac2 host patch. The released v0.4.0 remains a separate legacy custom-host build.
 
-The mod's id is `archipelago-rac2` from 0.5.0 on (0.4.0 and earlier were `aprac2-openrac-dev`). The launcher treats it as a new mod: remove the old one, and set the token and port again.
+The mod's id is `archipelago-rac2` from 0.5.0 on (0.4.0 and earlier were `aprac2-openrac-dev`). The launcher treats it as a new mod: remove the old one, and set its settings again.
 
 Based on [evilwb/APRac2 by Will Becker](https://github.com/evilwb/APRac2), using [OpenRAC](https://github.com/OpenRAC/OpenRAC). Original copyright and MIT notices are retained. See CREDITS.md and GAMEPLAY_QUERIES.md.
 
@@ -18,16 +18,13 @@ What every check needs, planet by planet and at each First Person Mode Glitch In
 
 1. Install the supplied APWorld with Archipelago 0.6.7+ in `custom_worlds`, replacing the original APRac2 APWorld (both register the same game). Generate a native seed with the YAML template.
 2. Use an OpenRAC host with the generic inventory/story hooks and gameplay queries (API 1.40). The preview integration is documented in API_REQUIREMENTS.md. Do not run the old host patcher on it.
-3. Install the native archive, configure the sidecar token/port and enable experimental gameplay. Start the Python client below and leave it running while you play. Connect before starting a new campaign. Keep separate cards; existing unbound or wrong-seed saves are rejected.
+3. Install the native archive. In its settings, set **Server** to the room's address as its page shows it (`archipelago.gg:38281`: `wss://` is tried first, then `ws://`; or say `ws://` or `wss://` to use only that), **Slot name** to the name in your YAML (by default the launcher's Multiplayer name), and **Password** if the room has one. Enable experimental gameplay. Wait for the mod to say it is connected before starting a new campaign. Keep separate cards; existing unbound or wrong-seed saves are rejected.
 
-```powershell
-python -m pip install -r client/requirements.txt
-python client/client.py --server wss://archipelago.gg:PORT --slot YourSlotName
-```
+The mod keeps its connection while you play and reconnects by itself, every 3 seconds, when it drops. If the room refuses the slot (a wrong name, password or seed), the game log says why and the mod stops trying until the game restarts. Gameplay settings come from the generated YAML. Passwords are not included in seed files or the game's state.
 
-Add `--password` if needed. Paste the sidecar's printed token into the mod's local client token setting; default loopback port is 38282. Gameplay settings come from the generated YAML. Passwords are not included in bridge snapshots or seed files.
+Settings from 0.6.x (`bridge_port`, `bridge_token`) are no longer used.
 
-The campaign starts at Ship Shack. L1+R1+L2+R2+Select and the shortcut menu request return travel. Randomized vendors list their items for sale and then the ammo, in one list. With **Show what locations give** on (the default), a vendor's slot under the cursor, an NPC's sale, a spaceship challenge's and the first hoverbike race's reward line, and the Giant Clank pads', the Jamming Array portal's Dobbo's Facility Terminal's, Notak's worker bots', Joba's Shady Salesman's, Damosel's Hypnotist's, Aranos Prison's plumber's and Todano's trader's prompts, and the arenas' challenge titles name the location's scouted item (another player's as "Item (Player)"); the sidecar asks the room for the item and player names. Checks survive disconnection in save metadata and resend on reconnect; save rollback also rolls back consumable receipt history.
+The campaign starts at Ship Shack. L1+R1+L2+R2+Select and the shortcut menu request return travel. Randomized vendors list their items for sale and then the ammo, in one list. With **Show what locations give** on (the default), a vendor's slot under the cursor, an NPC's sale, a spaceship challenge's and the first hoverbike race's reward line, and the Giant Clank pads', the Jamming Array portal's Dobbo's Facility Terminal's, Notak's worker bots', Joba's Shady Salesman's, Damosel's Hypnotist's, Aranos Prison's plumber's and Todano's trader's prompts, and the arenas' challenge titles name the location's scouted item (another player's as "Item (Player)"); the mod asks the room for the item and player names. Checks survive disconnection in save metadata and resend on reconnect; save rollback also rolls back consumable receipt history.
 
 With **Reward models** on (the default), the Platinum Bolt, Nanotech Boost, gadget, apartment, Hypnomatic Part and wrench-upgrade pickups and the Megacorp and Gadgetron vendors' menus show the model of what their location gives; another player's item is a multicoloured Platinum Bolt. A Platinum Bolt of this game's at a bolt keeps the game's own. The models are the item randomizer's (openrac-mods, `src/reward_models/` here) and are made from your own game data and never shipped, by the generator in this repository (it is not in the mod's archive): run, in a checkout of it,
 
@@ -68,7 +65,7 @@ The archive is `archipelago-rac2-<version>-<platform>.zip`, the name the launche
 
 A tag `v<version>` makes the workflow (`.github/workflows/build.yml`) build and test the client on Windows, Linux and macOS, build it for Android, and publish every platform's archive, the APWorld, the YAML template and `SHA256SUMS` as a pre-release. Every push and pull request is built and tested too. Until OpenRAC releases Mod SDK 1.40, the workflow builds against OpenRAC's own `sdk/` at the commit its dev launcher was built from (`OPENRAC_REF` in the workflow), so releases match that dev build.
 
-Packaging uses the SDK's standard bindings and byte-verifies the original APRac2 MIT notice as LICENSE.APRac2. Mod/sidecar/world code is MIT; nlohmann/json is MIT. The proposed OpenRAC query integration is maintained separately under OpenRAC's licenses. No retail code or assets are bundled.
+Packaging uses the SDK's standard bindings and byte-verifies the original APRac2 MIT notice as LICENSE.APRac2. Mod and world code is MIT; nlohmann/json is MIT; mbedTLS (TLS for `wss://`, fetched at build time and linked in) is Apache-2.0. The proposed OpenRAC query integration is maintained separately under OpenRAC's licenses. No retail code or assets are bundled.
 
 ## Discs
 

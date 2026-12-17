@@ -1,4 +1,4 @@
-"""Package with the public SDK and preserve the original APRac2 MIT notice verbatim."""
+"""Package with the public SDK, preserving the original APRac2 MIT notice verbatim and mbedTLS's license."""
 import argparse
 import importlib.util
 from pathlib import Path
@@ -17,6 +17,8 @@ shutil.copyfile(project/'CREDITS.md',a.input/'README-CREDITS.md')
 shutil.copyfile(project/'development/README.md',a.input/'README.md')
 upstream=project/'third_party/APRac2-LICENSE.md'
 shutil.copyfile(upstream,a.input/'LICENSE.APRac2')
+# mbedTLS (TLS for wss://) is linked into the client: its license goes with it.
+shutil.copyfile(project/'third_party/mbedtls-LICENSE',a.input/'LICENSE.mbedtls')
 packaged=module.package(a.input,a.output)
 with ZipFile(packaged) as archive:
     if archive.read('LICENSE.APRac2')!=upstream.read_bytes():

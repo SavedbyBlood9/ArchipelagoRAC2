@@ -228,6 +228,8 @@ std::string log_row(const std::string& place){
     return "?";
 }
 #endif
+std::string notice_text; // what play_notice shows now
+int show_notice(openrac_mod*,const char* text){notice_text=text?text:"";return 0;}
 int main(int argc,char** argv){
     pal_fixture=argc>1&&std::string(argv[1])=="--pal";
     ntsc2_fixture=argc>1&&std::string(argv[1])=="--ntsc2";
@@ -235,7 +237,7 @@ int main(int argc,char** argv){
     api.game="rac2";api.version=pal_fixture?"pal":ntsc2_fixture?"ntsc2":"ntsc";
     api.relocate_data=relocate;api.log=log_line;api.hook=hook;api.on_frame=frame_callback;api.on_save_data=frame_callback;
     api.on_play_query=query_callback;api.save_data_get=save_get;api.save_data_set=save_set;api.play_travel=go;api.moby_list=mobys;api.hero_pose=hero;
-    api.hook_entry=hook_entry;
+    api.hook_entry=hook_entry;api.play_notice=show_notice;
     disc_version=api.version;api.function=function_named;api.moby_slot_of=moby_slot;api.relocate_level_data=relocate_level;
     {   // Without the reward trigger's hook point the mod loads, and does not ask for it.
         trigger_missing=true;rac2ap::Bridge b;rac2ap::Runtime old(&api,nullptr,b);old.install();
@@ -844,6 +846,10 @@ int main(int argc,char** argv){
     require(word(0x21F240+0x140)==26); // Ownership did not hide its independent purchase check.
     auto saved=metadata;
     state["items"].push_back({{"item",304}});game.step(state,status);require(bolts()==20000);
+    // The "Received ..." line stays three seconds of frames, then goes.
+    require(notice_text.rfind("Received ",0)==0);
+    {const int frames=pal_fixture?150:180;for(int i=1;i<frames;++i)game.step(state,status);
+     require(!notice_text.empty());game.step(state,status);require(notice_text.empty());}
     // SDK restore loads both original game memory and its matching mod metadata.
     metadata=saved;int32_t old=10000;std::memcpy(memory.at(0x1A79F8),&old,4);game.changed_save();
     game.step(state,status);require(bolts()==20000&&game.journal.cursor==7);

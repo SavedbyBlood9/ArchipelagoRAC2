@@ -4,6 +4,7 @@
 #include "bridge.hpp"
 #include "disc.hpp"
 #include "runtime.hpp"
+#include <cstdlib>
 #include <memory>
 
 namespace {
@@ -13,10 +14,14 @@ std::unique_ptr<rac2ap::Runtime> runtime;
 void load(openrac::Mod& mod) {
     if (mod.game() != "rac2" || !rac2ap::supported_disc(std::string(mod.version())))
         throw openrac::Error("ArchipelagoRAC2 requires Going Commando USA v1.01 or v2.00, or Locked & Loaded SCES_516.07");
-    auto token=mod.setting<std::string>("bridge_token");
-    int port=mod.setting<int>("bridge_port");
-    if (token.size()<16 || port<1 || port>65535)
-        throw openrac::Error("Set bridge_token from the ArchipelagoRAC2 client console and a valid bridge_port first");
+    auto server=mod.setting<std::string>("server");
+    auto slot=mod.setting<std::string>("slot");
+    if (slot=="${player_name}") {  // the launcher's Multiplayer name, until the player sets a slot
+        const char* name=std::getenv("OPENRAC_PLAYER_NAME");
+        slot=name?name:"";
+    }
+    if (server.find_first_not_of(" \t")==std::string::npos || slot.find_first_not_of(" \t")==std::string::npos)
+        throw openrac::Error("Set the Server and Slot name settings to your room's address and your slot first");
     if(mod.setting<bool>("enable_gameplay")) {
         runtime=std::make_unique<rac2ap::Runtime>(&mod.api(),mod.handle(),bridge);
         runtime->show_rewards=mod.setting<bool>("show_rewards");
@@ -24,13 +29,13 @@ void load(openrac::Mod& mod) {
         runtime->reward_models=mod.setting<bool>("reward_models");
         runtime->install();
     }
-    bridge.start(port,token);
+    bridge.start(server,slot,mod.setting<std::string>("password"));
     last.clear();
-    mod.on_frame([&mod] {
+    mod.on_frame([&mod,server] {
         if(runtime)return;
         auto state=bridge.snapshot();
         std::string line;
-        if (state.is_null()) line="ArchipelagoRAC2: waiting for the local sidecar";
+        if (state.is_null()) line="ArchipelagoRAC2: connecting to "+server;
         else if (!state.value("error",std::string{}).empty()) line="ArchipelagoRAC2: "+state["error"].get<std::string>();
         else if (state.value("synced",false)) {
             line="ArchipelagoRAC2: native seed and YAML received. Enable experimental gameplay on an API 1.40 host to play.";
@@ -40,5 +45,5 @@ void load(openrac::Mod& mod) {
     mod.info(runtime?"ArchipelagoRAC2 experimental native gameplay loaded":"ArchipelagoRAC2 connection validation loaded; gameplay setting is off");
 }
 }
-OPENRAC_MOD_CPP("archipelago-rac2", "0.6.20", load)
+OPENRAC_MOD_CPP("archipelago-rac2", "0.7.0", load)
 extern "C" OPENRAC_MOD_EXPORT void openrac_mod_unload(void) { bridge.stop(); runtime.reset(); }
