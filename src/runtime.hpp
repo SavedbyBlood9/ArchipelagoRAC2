@@ -122,6 +122,7 @@ private:
     uint32_t race_cut_=0;
     bool landing_hidden_=false;uint8_t landing_real_=0;int landing_item_=-1,landing_from_=-1,landing_ticks_=0;uint32_t landing_loads_=~0u;
     std::string last_status_;
+    int notice_frames_=0; // frames left before the "Received ..." line is cleared
     std::set<int> active_locations_;
     std::map<int,json> items_;
     std::map<int,int> item_locations_,planet_locations_;

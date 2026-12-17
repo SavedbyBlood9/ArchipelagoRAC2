@@ -1115,7 +1115,9 @@ void Runtime::give(int id){
     }else if(id==401){int n=std::min(2,count(id)+1);write8(address("weapon_subid_table")+10,n==1?0x4A:0x4B);
     }else if(id==402){write8(address("current_armor_level"),static_cast<uint8_t>(std::min(4,count(id)+1)));}
     // 301/302/303 are derived from the durable receipt history, never from location flags.
-    if(api_->play_notice){std::string line="Received "+row["name"].get<std::string>();api_->play_notice(mod_,line.c_str());}
+    // OpenRAC keeps a notice up until the mod clears it: three seconds, as the item randomizer does.
+    if(api_->play_notice){std::string line="Received "+row["name"].get<std::string>();api_->play_notice(mod_,line.c_str());
+        notice_frames_=std::string(api_->version?api_->version:"ntsc")=="pal"?150:180;}
 }
 void Runtime::initialize(){
     std::fill(api_->memory+memory_address(address("inventory")),api_->memory+memory_address(address("inventory"))+56,0);
@@ -1595,6 +1597,7 @@ void Runtime::thief_trip(const openrac_play_status& st){
     if((st.level==8&&from==7)||(st.level==14&&from==13))api_->play_travel(mod_,24);
 }
 void Runtime::step(const json& state,const openrac_play_status& st){
+    if(notice_frames_>0&&--notice_frames_==0&&api_->play_notice)api_->play_notice(mod_,nullptr);
     // Joba's race menu's " ?" (cut while its first race's prize line was drawn) back, as the game has it.
     if(race_cut_){if(level_==11&&st.level==11&&api_->memory[race_cut_+2]==0)api_->memory[race_cut_+2]=' ';race_cut_=0;}
     try{
@@ -1602,8 +1605,11 @@ void Runtime::step(const json& state,const openrac_play_status& st){
         level_=st.level;
         boldan_show();
         if(state.is_null()||!state.value("connected",false)||!state.value("synced",false)){
+            // Why the room is not reached (a wrong address, a refused slot), as the client says it.
+            if(state.is_object()&&state.value("error",json()).is_string()&&!state["error"].get<std::string>().empty())
+                status("ArchipelagoRAC2: "+state["error"].get<std::string>());
             if(!enabled_&&st.level>=0&&st.phase==OPENRAC_PLAY_PLAYING){
-                status("ArchipelagoRAC2: connect and synchronize the sidecar before starting or loading a campaign");
+                status("ArchipelagoRAC2: connect to the room and wait for its items before starting or loading a campaign");
                 api_->play_travel(mod_,-1);
             }
             if(enabled_&&st.level>=0&&(st.phase==OPENRAC_PLAY_PLAYING||st.phase==OPENRAC_PLAY_MENU)){
