@@ -52,7 +52,7 @@ def build_slot_data(world):
 
 def validate_slot_data(data):
     if not isinstance(data, dict) or not isinstance(data.get('openrac'), dict):
-        raise ValueError('This seed is from the PS2 APWorld; regenerate with ArchipelagoRAC2.apworld')
+        raise ValueError('This seed is from the PS2 APWorld; regenerate with rac2_openrac.apworld')
     native = data['openrac']
     if native.get('format') != FORMAT or native.get('game') != GAME or native.get('target') not in ('rac2',*(f'rac2/{d}' for d in DISCS)):
         raise ValueError('Unsupported APRac2 OpenRAC seed format or game target')
