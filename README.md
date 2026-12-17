@@ -16,7 +16,7 @@ What every check needs, planet by planet and at each First Person Mode Glitch In
 
 ## Setup
 
-1. Install the supplied APWorld with Archipelago 0.6.8+ in `custom_worlds`, replacing the original APRac2 APWorld (both register the same game). Generate a native seed with the YAML template.
+1. Install the supplied APWorld with Archipelago 0.6.7+ in `custom_worlds`, replacing the original APRac2 APWorld (both register the same game). Generate a native seed with the YAML template.
 2. Use an OpenRAC host with the generic inventory/story hooks and gameplay queries (API 1.40). The preview integration is documented in API_REQUIREMENTS.md. Do not run the old host patcher on it.
 3. Install the native archive, configure the sidecar token/port and enable experimental gameplay. Start the Python client below and leave it running while you play. Connect before starting a new campaign. Keep separate cards; existing unbound or wrong-seed saves are rejected.
 
