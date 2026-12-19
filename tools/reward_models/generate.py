@@ -153,6 +153,8 @@ def generate(levels,output,iso,extractor):
             src=contained(levels,source.parent/image['uri']);dst=contained(output,out.parent/image['uri']);dst.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(src,dst)
     assemble(find_model,output)
     for cls,name in [(601,'clank-zapper-preview.glb'),(3250,'synthenoid-idle.glb'),(2818,'kilonoid-idle.glb')]:bake(find_model(cls),output/name)
+    # The vendors show the Bomb and Decoy Gloves in their second sequence's held pose.
+    for cls,name in [(192,'bomb-glove-vendor.glb'),(562,'decoy-glove-vendor.glb')]:bake(find_model(cls),output/name,sequence=1)
     for cls in [1490,3077]:glow(find_model(cls),output/f'glow-{cls}.glb',levels,output,[1,.36,.035])
     glow(levels/'level_06/mobys/moby_4548.glb',output/'nanotech-native.glb',levels,output,[1,1,1])
     source=find_model(208);j,raw=load(source);remove_box(j,raw);rewrite_images(j,source,output/'swingshot-clean.glb',levels,output);save(j,raw,output/'swingshot-clean.glb')
