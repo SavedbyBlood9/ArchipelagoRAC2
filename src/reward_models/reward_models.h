@@ -125,7 +125,9 @@ static int rm_vendor_item(void) {
     }
 
     memcpy(row, rm.api->memory + root + 0x140 + c * 0x18, sizeof row);
-    return row[1] == 0 && row[4] == 0 && row[5] == 0
+    /* A row's +0x10 is the game's mark of a Gadgetron special weapon the player owns (12, 14, 17,
+     * 18, 53; shop_mark_item_owned): its slot is still for sale, as a slot, so it is not looked at. */
+    return row[1] == 0 && row[5] == 0
                ? rm.resolve(rm.context, rm_read(root + 0x744) ? 5 : 4, -1, row[0])
                : -1;
 }
@@ -369,8 +371,7 @@ static void rm_draw(void) {
         uint32_t at = root + 0x140 + i * 0x18;
         int key = rm_read(at), item;
 
-        if (key < 0 || key >= 56 || rm_read(at + 4) != 0 || rm_read(at + 16) != 0
-            || rm_read(at + 20) != 0) {
+        if (key < 0 || key >= 56 || rm_read(at + 4) != 0 || rm_read(at + 20) != 0) {
             continue;
         }
 
