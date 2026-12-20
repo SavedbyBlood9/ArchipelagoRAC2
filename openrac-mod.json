@@ -104,6 +104,13 @@
       "description": "Platinum Bolt, Nanotech Boost, gadget, apartment, Hypnomatic Part and wrench-upgrade pickups and the Megacorp and Gadgetron vendors show the model of what their location gives (another player's item as a multicoloured Platinum Bolt), once tools/reward_models/generate.py has made the models from your own game data. Off, or the models not made: the game's own models. Reload the mod after changing this option."
     },
     {
+      "key": "item_puzzles",
+      "name": "Item puzzles win when started",
+      "type": "bool",
+      "default": false,
+      "description": "An Electrolyzer or Infiltrator puzzle you start (Triangle at it, with the item) is won at once, as if you had played it: what it opens opens, and the game saves it. Nothing is solved before you start it. Off: play them as the game has them."
+    },
+    {
       "key": "boldan_nanotech_any_hour",
       "name": "Boldan Nanotech at any hour",
       "type": "bool",

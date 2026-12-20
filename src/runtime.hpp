@@ -20,6 +20,8 @@ public:
     // Reward models (reward_models): the model of what a location gives at its pickup and in the
     // vendors' menus (reward_models.h); off, the game's own models.
     bool reward_models=true;
+    // Item puzzles (item_puzzles): an Electrolyzer or Infiltrator puzzle the player starts is won at once.
+    bool item_puzzles_on=false;
     // Raritanium Multiplier (raritanium_multiplier, 1 to 30): each Raritanium the game adds counts
     // that many times; 1, the game's own.
     int raritanium_multiplier=1;
@@ -121,6 +123,7 @@ private:
     void arena_check();
     // Joba's Infiltrator locks, open (the level's moby array as a giver's update in this load had it).
     void joba_locks(const openrac_play_status& st);
+    void item_puzzles(const openrac_play_status& st);
     int32_t raritanium_last_=-1;unsigned raritanium_loads_=~0u;
     bool planet_listed(int planet)const;
     void map_unique();

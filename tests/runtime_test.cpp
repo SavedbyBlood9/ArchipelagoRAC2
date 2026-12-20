@@ -180,7 +180,13 @@ int go(openrac_mod*,int level){travel=level;return 0;}
 // Joba's Infiltrator lock (class 0xB29) in this slot while lock_listed; its state is its byte at +0x20.
 constexpr uint32_t kLockSlot=12;
 static bool lock_listed=false;
+bool puzzles_listed=false; // an Electrolyzer board (slot 5) and an Infiltrator ball (slot 6) at 0x600000
 int mobys(openrac_moby* out,int){
+    if(puzzles_listed){
+        const int classes[2]={2198,2856};
+        for(int k=0;k<2;++k){out[k]=openrac_moby{};out[k].size=sizeof out[k];out[k].slot=5+k;out[k].key=5+k;
+            out[k].oclass=classes[k];out[k].state=memory[0x600000+(5+k)*0x100+0x20];}
+        return 2;}
     if(lock_listed){out[0]=openrac_moby{};out[0].size=sizeof out[0];out[0].slot=kLockSlot;out[0].key=kLockSlot;
         out[0].oclass=0xB29;out[0].state=memory[0x2C0000+kLockSlot*0x100+0x20];return 1;}
     if(!victory)return 0;out[0].key=197;out[0].state=0x11;return 1;}
@@ -916,6 +922,20 @@ int main(int argc,char** argv){
      game.raritanium_multiplier=99;set(0);game.step(state,status);
      set(1);game.step(state,status);require(rar()==30);                              // past the end: 30
      game.raritanium_multiplier=1;set(0);}
+    // Item puzzles win when started: a board playing (state 6, here while the port says menu, as it
+    // does for the Electrolyzer's) is put in its win (8), a ball waiting for a move (2) in its (5),
+    // each with its last state kept; off, they are the game's.
+    {const uint32_t table=relocate(disc_version=="ntsc2"?0x1B1ADCu:0x1B1B5Cu),first=0x600000,board=first+5*0x100,ball=first+6*0x100;
+     uint8_t keep[4];std::memcpy(keep,memory.at(table),4);const uint32_t at=first;std::memcpy(memory.at(table),&at,4);
+     const int16_t board_class=2198,ball_class=2856;
+     std::memcpy(memory.at(board+0xAA),&board_class,2);std::memcpy(memory.at(ball+0xAA),&ball_class,2);
+     memory[board+0x20]=6;memory[ball+0x20]=2;puzzles_listed=true;
+     const auto phase=status.phase;status.phase=OPENRAC_PLAY_MENU;
+     game.step(state,status);require(memory[board+0x20]==6&&memory[ball+0x20]==2); // off
+     game.item_puzzles_on=true;game.step(state,status);
+     require(memory[board+0x20]==8&&memory[board+0x94]==6&&memory[ball+0x20]==5&&memory[ball+0x94]==2);
+     game.item_puzzles_on=false;puzzles_listed=false;status.phase=phase;
+     std::memset(memory.at(board),0,0x200);std::memcpy(memory.at(table),keep,4);}
     state["connected"]=false;game.step(state,status);require(game.active());
     state["connected"]=true;int health=10;std::memcpy(memory.at(0x18C2EC),&health,4);
     state["death_events"]=json::array({{{"time",123.0}}});game.step(state,status);

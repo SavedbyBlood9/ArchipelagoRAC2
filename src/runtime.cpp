@@ -1127,22 +1127,6 @@ void Runtime::reward_trigger(uint32_t moby){
 // marked solved, as the lock marks it when its puzzle is won: from its first update (state 0) the lock
 // is open (state 8) and its children (the field) off. A lock that took its first update unsolved and
 // waits for the player (state 1) is put back to state 0, to open now.
-// Raritanium Multiplier: the Raritanium counter (the word after the bolts, on the three discs; the
-// "crystals" of check_hooks.cpp) risen since the last frame, in the same level, is multiplied. The
-// counter is read again after a load, so a save loaded or a level changed is not multiplied, and
-// spending it (Slim Cognito's ship upgrades) is left as it is. The mod gives no Raritanium itself.
-void Runtime::raritanium_tick(const openrac_play_status& st){
-    const int mult=std::clamp(raritanium_multiplier,1,30);
-    if(mult<=1)return;
-    const uint32_t at=address("current_bolts")+4;
-    int32_t now=read32(at);
-    if(st.loads==raritanium_loads_&&raritanium_last_>=0&&now>raritanium_last_){
-        now=static_cast<int32_t>(std::min<int64_t>(raritanium_last_+int64_t(now-raritanium_last_)*mult,0x7FFFFFFF));
-        write32(at,now);
-    }
-    raritanium_loads_=st.loads;raritanium_last_=now;
-}
-
 void Runtime::joba_locks(const openrac_play_status& st){
     static openrac_moby mobys[2048];
     if(!enabled_||st.level!=11||st.phase!=OPENRAC_PLAY_PLAYING||!api_->moby_list)return;
@@ -1160,6 +1144,53 @@ void Runtime::joba_locks(const openrac_play_status& st){
         const unsigned solved=(uid&1)?(nibble>>4)&7u:nibble&7u;
         if(!solved){nibble=static_cast<uint8_t>(nibble+((uid&1)?0x10:0x01));status("ArchipelagoRAC2: Joba's Infiltrator lock "+std::to_string(uid)+" marked open");}
         if(at_lock&&api_->memory[lock+0x20]==1)api_->memory[lock+0x20]=0;
+    }
+}
+// Item puzzles (item_puzzles, as the item randomizer's): an Electrolyzer or Infiltrator puzzle the
+// player starts (Triangle at it) is won at once, by the game's own win; nothing is solved before.
+// The Electrolyzer board (class 2198) plays in its state 6 and its win is state 8 (it counts itself,
+// sets off its linked mobys, gives the camera and the hero back and rests in state 5). The Infiltrator
+// lock's puzzle is the Infiltrator Ball (class 2856): in its state 2 it waits for the next node, and
+// its win is state 5 (after 120 ticks it tells the lock, ends the Infiltrator's mode and removes
+// itself; the lock opens and saves it). So a board in state 6 goes to 8, a ball in state 2 to 5.
+// Raritanium Multiplier: the Raritanium counter (the word after the bolts, on the three discs; the
+// "crystals" of check_hooks.cpp) risen since the last frame, in the same level, is multiplied. The
+// counter is read again after a load, so a save loaded or a level changed is not multiplied, and
+// spending it (Slim Cognito's ship upgrades) is left as it is. The mod gives no Raritanium itself.
+void Runtime::raritanium_tick(const openrac_play_status& st){
+    const int mult=std::clamp(raritanium_multiplier,1,30);
+    if(mult<=1)return;
+    const uint32_t at=address("current_bolts")+4;
+    int32_t now=read32(at);
+    if(st.loads==raritanium_loads_&&raritanium_last_>=0&&now>raritanium_last_){
+        now=static_cast<int32_t>(std::min<int64_t>(raritanium_last_+int64_t(now-raritanium_last_)*mult,0x7FFFFFFF));
+        write32(at,now);
+    }
+    raritanium_loads_=st.loads;raritanium_last_=now;
+}
+
+void Runtime::item_puzzles(const openrac_play_status& st){
+    static openrac_moby mobys[2048];
+    // Any phase of a level: the port tells an Electrolyzer board's play as a menu (OPENRAC_PLAY_MENU).
+    if(!enabled_||!item_puzzles_on||st.level<0||!api_->moby_list)return;
+    const std::string v=api_->version?api_->version:"ntsc";
+    constexpr uint32_t kRam=0x2000000;
+    const uint32_t table=api_->relocate_data(v=="ntsc2"?0x1B1ADCu:0x1B1B5Cu);
+    if(table==0||table>kRam-4)return;
+    uint32_t base;std::memcpy(&base,api_->memory+table,4);
+    if(base==0||base>=kRam)return;
+    const int n=std::min(api_->moby_list(mobys,2048),2048);
+    for(int k=0;k<n;++k){
+        const bool board=mobys[k].oclass==2198&&mobys[k].state==6,ball=mobys[k].oclass==2856&&mobys[k].state==2;
+        if((!board&&!ball)||(mobys[k].flags&OPENRAC_MOBY_DEAD)||mobys[k].slot<0)continue;
+        const uint32_t at=base+static_cast<uint32_t>(mobys[k].slot)*0x100;
+        if(at>kRam-0x100)continue;
+        int16_t oclass;std::memcpy(&oclass,api_->memory+at+0xAA,2);
+        if(oclass!=mobys[k].oclass||api_->memory[at+0x20]!=mobys[k].state)continue; // not the slot's moby
+        // moby_set_state(moby, won, -1): its last state, the new, the state timer, +0xBE bit 0.
+        api_->memory[at+0x94]=api_->memory[at+0x20];api_->memory[at+0x20]=board?8:5;
+        api_->memory[at+0x96]=0;api_->memory[at+0x97]=0;api_->memory[at+0xBE]&=static_cast<uint8_t>(~1u);
+        status(board?"ArchipelagoRAC2: an Electrolyzer puzzle started: won":"ArchipelagoRAC2: an Infiltrator puzzle started: won");
     }
 }
 // Maktar's arena (as the item randomizer's): the controller (class 2905) puts the player who leaves
@@ -1818,7 +1849,7 @@ void Runtime::step(const json& state,const openrac_play_status& st){
             for(int i=0;i<8;++i){int32_t slot=read32(address("quickselect")+i*4);
                 if((slot==30&&!count(115))||(slot==42&&!count(120)))write32(address("quickselect")+i*4,0);}
         }
-        joba_locks(st);thief_trip(st);raritanium_tick(st);
+        joba_locks(st);item_puzzles(st);thief_trip(st);raritanium_tick(st);
         if((read32(address("controller_input"))&0xFFFF)==0x10F)api_->play_travel(mod_,24);
         if(frames_%120==0)publish();
     }catch(const std::exception& e){fault(e.what());throw;}

@@ -12,4 +12,6 @@ Reward models (on by default): pickups and the vendors show the model of what th
 
 then reload the mod. The mod keeps a copy of the models in its data folder and brings them back after its updates. Until then the game's own models stay.
 
+Item puzzles win when started (off by default): an Electrolyzer or Infiltrator puzzle you start (Triangle at it) is won at once, as if you had played it. Nothing is solved before you start it.
+
 Based on evilwb/APRac2 by Will Becker. Original MIT notice is bundled verbatim as LICENSE.APRac2; full credits are in README-CREDITS.md. Full campaigns and real multiworld completion remain experimental. See README.md, API_REQUIREMENTS.md and GAMEPLAY_QUERIES.md in the source package.
