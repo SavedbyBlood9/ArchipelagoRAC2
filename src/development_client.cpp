@@ -28,6 +28,7 @@ void load(openrac::Mod& mod) {
         runtime->boldan_any_hour=mod.setting<bool>("boldan_nanotech_any_hour");
         runtime->reward_models=mod.setting<bool>("reward_models");
         runtime->item_puzzles_on=mod.setting<bool>("item_puzzles");
+        runtime->skip_clank_on=mod.setting<bool>("skip_clank_sections");
         runtime->raritanium_multiplier=static_cast<int>(mod.setting<int64_t>("raritanium_multiplier"));
         runtime->install();
     }

@@ -1193,6 +1193,28 @@ void Runtime::item_puzzles(const openrac_play_status& st){
         status(board?"ArchipelagoRAC2: an Electrolyzer puzzle started: won":"ArchipelagoRAC2: an Infiltrator puzzle started: won");
     }
 }
+// Skip Clank sections (skip_clank_sections, as the item randomizer's): the hero as Clank (his states
+// 63 to 95; 97 is a scene's) on Endako or Aranos Prison, playing, is put where his section ends, by
+// g_hero_position (0x189EA0), for 3 ticks, once each time he becomes Clank; the game's own end does
+// the rest. Endako's (after Clank's rescue) ends on the button past the two-bot door, its scene giving
+// Ratchet back (the story's byte 0x1395C0 then on: no skip). Aranos Prison's first (the cell) ends on
+// the swap pad by the lift (0x1395E1 then on); its second (from that pad) on the pad at its far end.
+void Runtime::clank_skip(const openrac_play_status& st){
+    if(!enabled_||!skip_clank_on||(st.level!=3&&st.level!=14)||!api_->hero_pose){clank_skip_ticks_=0;return;}
+    if(st.level!=clank_skip_level_){clank_skip_level_=st.level;clank_skip_ticks_=0;}
+    openrac_pose pose{};pose.size=sizeof pose;
+    if(api_->hero_pose(&pose)!=OPENRAC_HOOK_OK)return;
+    if(pose.state<63||pose.state>95){if(pose.state!=97)clank_skip_ticks_=0;return;}
+    if(clank_skip_ticks_>=3||st.phase!=OPENRAC_PLAY_PLAYING)return;
+    float to[3];
+    if(st.level==3){
+        if(read8(0x1395C0u)!=0)return;
+        to[0]=212.3f;to[1]=318.0f;to[2]=134.1f;
+    }else if(read8(0x1395E1u)==0){to[0]=344.7f;to[1]=202.4f;to[2]=119.2f;}
+    else{to[0]=344.8f;to[1]=296.4f;to[2]=143.3f;}
+    std::memcpy(api_->memory+memory_address(0x189EA0u),to,sizeof to);
+    if(clank_skip_ticks_++==0)status("ArchipelagoRAC2: Clank's section skipped");
+}
 // Maktar's arena (as the item randomizer's): the controller (class 2905) puts the player who leaves
 // its challenge menu (Triangle, its states 6 and 7, the list) on the bridges' side once the Electrolyzer's challenge
 // is won (the story's byte 0x31, 0x1395E9), else by the taxi; the bridges need the Electrolyzer.
@@ -1849,7 +1871,7 @@ void Runtime::step(const json& state,const openrac_play_status& st){
             for(int i=0;i<8;++i){int32_t slot=read32(address("quickselect")+i*4);
                 if((slot==30&&!count(115))||(slot==42&&!count(120)))write32(address("quickselect")+i*4,0);}
         }
-        joba_locks(st);item_puzzles(st);thief_trip(st);raritanium_tick(st);
+        joba_locks(st);item_puzzles(st);clank_skip(st);thief_trip(st);raritanium_tick(st);
         if((read32(address("controller_input"))&0xFFFF)==0x10F)api_->play_travel(mod_,24);
         if(frames_%120==0)publish();
     }catch(const std::exception& e){fault(e.what());throw;}

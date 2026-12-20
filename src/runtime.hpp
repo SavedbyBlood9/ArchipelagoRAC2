@@ -22,6 +22,8 @@ public:
     bool reward_models=true;
     // Item puzzles (item_puzzles): an Electrolyzer or Infiltrator puzzle the player starts is won at once.
     bool item_puzzles_on=false;
+    // Skip Clank sections (skip_clank_sections): Clank, on Endako or Aranos Prison, is put at his section's end.
+    bool skip_clank_on=false;
     // Raritanium Multiplier (raritanium_multiplier, 1 to 30): each Raritanium the game adds counts
     // that many times; 1, the game's own.
     int raritanium_multiplier=1;
@@ -124,6 +126,8 @@ private:
     // Joba's Infiltrator locks, open (the level's moby array as a giver's update in this load had it).
     void joba_locks(const openrac_play_status& st);
     void item_puzzles(const openrac_play_status& st);
+    void clank_skip(const openrac_play_status& st);
+    int clank_skip_ticks_=0,clank_skip_level_=-1;
     int32_t raritanium_last_=-1;unsigned raritanium_loads_=~0u;
     bool planet_listed(int planet)const;
     void map_unique();
