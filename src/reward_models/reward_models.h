@@ -558,9 +558,10 @@ static void rm_boundary(void* user, uint32_t phase) {
             openrac_moby_model m;
             openrac_moby still = *o;
 
-            /* Clank's apartment: the displays were tuned on a pickup with no turn of its own (the
-             * Swingshot's stands at -85 degrees in the level): it is given none, as there. */
-            if ((profile == 6 || profile == 7) && rm.api->moby_pose) {
+            /* Clank's apartment and Tabora's OmniWrench 10000 case: the displays were tuned on a
+             * pickup with no turn of its own (the Swingshot's stands at -85 degrees in the level):
+             * it is given none, as there. */
+            if ((profile == 6 || profile == 7 || profile == 8) && rm.api->moby_pose) {
                 still.rotation[0] = still.rotation[1] = still.rotation[2] = 0;
                 rm.api->moby_pose(rm.mod, o->slot, &still);
             }
