@@ -104,6 +104,14 @@
       "description": "Platinum Bolt, Nanotech Boost, gadget, apartment, Hypnomatic Part and wrench-upgrade pickups and the Megacorp and Gadgetron vendors show the model of what their location gives (another player's item as a multicoloured Platinum Bolt), once tools/reward_models/generate.py has made the models from your own game data. Off, or the models not made: the game's own models. Reload the mod after changing this option."
     },
     {
+      "key": "ship_shack_buttons",
+      "name": "Ship Shack buttons",
+      "type": "string",
+      "default": "L1+R1+L2+R2+Start",
+      "max_length": 128,
+      "description": "Hold all buttons before the last +, then press the last button to fly to Slim Cognito's Ship Shack. Default: hold L1+R1+L2+R2, press Start. Use Off to turn it off. Buttons: L1, R1, L2, R2, L3, R3, Start, Select, Up, Down, Left, Right, Triangle, Circle, Cross, Square. Gameplay only."
+    },
+    {
       "key": "skip_clank_sections",
       "name": "Skip Clank sections",
       "type": "bool",

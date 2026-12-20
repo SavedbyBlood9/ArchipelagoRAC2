@@ -54,7 +54,7 @@ void hook_vendor(int32_t hide){protect([&]{current->vendor(hide);});}
 int32_t hook_price(){int32_t result=0;protect([&]{result=current->vendor_price();});return result;}
 static void(*original_levelup)(int32_t)=nullptr;
 void hook_levelup(int32_t item){int before=0;protect([&]{before=current->check_record(item);});original_levelup(item);protect([&]{current->check_upgrade(item,before);});}
-void pad(void*,int port,uint8_t* report,int size){if(port==0)protect([&]{current->arena_pad(report,size);});}
+void pad(void*,int port,uint8_t* report,int size){if(port==0)protect([&]{current->shack_pad(report,size);current->arena_pad(report,size);});}
 void hook_boldan_clock(uint32_t moby){current->boldan_clock_(moby);protect([]{current->boldan_show();});}
 void frame(void*){try{current->tick();}catch(const std::exception& e){ /* tick reports its own errors */ (void)e;}}
 #ifdef OPENRAC_UI_LIST
@@ -234,6 +234,7 @@ void Runtime::install(){
         take(givers[i].name,givers[i].signature,(void*)giver_callbacks[i],(void**)&givers[i].original);
     if(api_->on_save_data(mod_,save_changed,nullptr)!=0||api_->on_frame(mod_,frame,nullptr)!=0)
         throw std::runtime_error("ArchipelagoRAC2 save/frame callbacks could not be installed");
+    if(!shack_.parse(ship_shack_buttons))status("ArchipelagoRAC2: the Ship Shack buttons are off: \""+ship_shack_buttons+"\" names no buttons");
     if(api_->on_pad)api_->on_pad(mod_,pad,nullptr);
 #ifdef OPENRAC_UI_LIST
     // The Item Log on the pause menu's Specials page (OpenRAC 1.43), where the port has it.
@@ -1193,6 +1194,12 @@ void Runtime::item_puzzles(const openrac_play_status& st){
         status(board?"ArchipelagoRAC2: an Electrolyzer puzzle started: won":"ArchipelagoRAC2: an Infiltrator puzzle started: won");
     }
 }
+// The Ship Shack buttons: pad 1's report, while a level other than the Ship Shack plays (as the last
+// step saw it); the travel is asked in the next step.
+void Runtime::shack_pad(uint8_t* report,int size){
+    const bool allowed=enabled_&&phase_==OPENRAC_PLAY_PLAYING&&level_>=0&&level_!=24;
+    if(shack_.report(report,size,allowed))shack_pending_=true;
+}
 // Skip Clank sections (skip_clank_sections, as the item randomizer's): the hero as Clank (his states
 // 63 to 95; 97 is a scene's) on Endako or Aranos Prison, playing, is put where his section ends, by
 // g_hero_position (0x189EA0), for 3 ticks, once each time he becomes Clank; the game's own end does
@@ -1823,7 +1830,7 @@ void Runtime::step(const json& state,const openrac_play_status& st){
     if(race_cut_){if(level_==11&&st.level==11&&api_->memory[race_cut_+2]==0)api_->memory[race_cut_+2]=' ';race_cut_=0;}
     try{
         ++frames_;if(error_)return;
-        level_=st.level;
+        level_=st.level;phase_=st.phase;
         boldan_show();
         if(state.is_null()||!state.value("connected",false)||!state.value("synced",false)){
             // Why the room is not reached (a wrong address, a refused slot), as the client says it.
@@ -1872,7 +1879,7 @@ void Runtime::step(const json& state,const openrac_play_status& st){
                 if((slot==30&&!count(115))||(slot==42&&!count(120)))write32(address("quickselect")+i*4,0);}
         }
         joba_locks(st);item_puzzles(st);clank_skip(st);thief_trip(st);raritanium_tick(st);
-        if((read32(address("controller_input"))&0xFFFF)==0x10F)api_->play_travel(mod_,24);
+        if(shack_pending_){shack_pending_=false;if(st.phase==OPENRAC_PLAY_PLAYING&&st.level!=24)api_->play_travel(mod_,24);}
         if(frames_%120==0)publish();
     }catch(const std::exception& e){fault(e.what());throw;}
 }

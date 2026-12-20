@@ -7,6 +7,7 @@
 #include "openrac/openrac_mod.h"
 #include "bridge.hpp"
 #include "journal.hpp"
+#include "ship_shack_buttons.hpp"
 
 namespace rac2ap {
 class Runtime {
@@ -27,6 +28,10 @@ public:
     // Raritanium Multiplier (raritanium_multiplier, 1 to 30): each Raritanium the game adds counts
     // that many times; 1, the game's own.
     int raritanium_multiplier=1;
+    // Ship Shack buttons (ship_shack_buttons, as the item randomizer's): hold all but the last, press
+    // the last, to fly to the Ship Shack; "Off" turns it off.
+    std::string ship_shack_buttons="L1+R1+L2+R2+Start";
+    void shack_pad(uint8_t* report,int size);
     void raritanium_tick(const openrac_play_status& st);
     int reward_model(int kind,int level,int key);
     void boldan_show();
@@ -107,6 +112,7 @@ public:
     void landing_hide(const openrac_play_status& st);
     void platinum_quick(int level);
 private:
+    ShackButtons shack_;bool shack_pending_=false;int phase_=-1;
     const openrac_api* api_;
     openrac_mod* mod_;
     Bridge& bridge_;

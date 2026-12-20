@@ -30,6 +30,7 @@ void load(openrac::Mod& mod) {
         runtime->item_puzzles_on=mod.setting<bool>("item_puzzles");
         runtime->skip_clank_on=mod.setting<bool>("skip_clank_sections");
         runtime->raritanium_multiplier=static_cast<int>(mod.setting<int64_t>("raritanium_multiplier"));
+        runtime->ship_shack_buttons=mod.setting<std::string>("ship_shack_buttons");
         runtime->install();
     }
     bridge.start(server,slot,mod.setting<std::string>("password"));
