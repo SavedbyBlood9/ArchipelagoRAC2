@@ -109,6 +109,15 @@
       "type": "bool",
       "default": false,
       "description": "The Nanotech Boost by Boldan's clock tower, which the game shows only on an even-numbered hour of the console's clock, can be collected at any hour. The clock keeps its own time, hands and chimes."
+    },
+    {
+      "key": "raritanium_multiplier",
+      "name": "Raritanium Multiplier",
+      "type": "int",
+      "default": 1,
+      "min": 1,
+      "max": 30,
+      "description": "Each Raritanium picked up counts this many times. 1 is the game's own."
     }
   ]
 }

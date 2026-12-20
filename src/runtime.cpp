@@ -1120,6 +1120,22 @@ void Runtime::reward_trigger(uint32_t moby){
 // marked solved, as the lock marks it when its puzzle is won: from its first update (state 0) the lock
 // is open (state 8) and its children (the field) off. A lock that took its first update unsolved and
 // waits for the player (state 1) is put back to state 0, to open now.
+// Raritanium Multiplier: the Raritanium counter (the word after the bolts, on the three discs; the
+// "crystals" of check_hooks.cpp) risen since the last frame, in the same level, is multiplied. The
+// counter is read again after a load, so a save loaded or a level changed is not multiplied, and
+// spending it (Slim Cognito's ship upgrades) is left as it is. The mod gives no Raritanium itself.
+void Runtime::raritanium_tick(const openrac_play_status& st){
+    const int mult=std::clamp(raritanium_multiplier,1,30);
+    if(mult<=1)return;
+    const uint32_t at=address("current_bolts")+4;
+    int32_t now=read32(at);
+    if(st.loads==raritanium_loads_&&raritanium_last_>=0&&now>raritanium_last_){
+        now=static_cast<int32_t>(std::min<int64_t>(raritanium_last_+int64_t(now-raritanium_last_)*mult,0x7FFFFFFF));
+        write32(at,now);
+    }
+    raritanium_loads_=st.loads;raritanium_last_=now;
+}
+
 void Runtime::joba_locks(const openrac_play_status& st){
     static openrac_moby mobys[2048];
     if(!enabled_||st.level!=11||st.phase!=OPENRAC_PLAY_PLAYING||!api_->moby_list)return;
@@ -1769,7 +1785,7 @@ void Runtime::step(const json& state,const openrac_play_status& st){
             for(int i=0;i<8;++i){int32_t slot=read32(address("quickselect")+i*4);
                 if((slot==30&&!count(115))||(slot==42&&!count(120)))write32(address("quickselect")+i*4,0);}
         }
-        joba_locks(st);thief_trip(st);
+        joba_locks(st);thief_trip(st);raritanium_tick(st);
         if((read32(address("controller_input"))&0xFFFF)==0x10F)api_->play_travel(mod_,24);
         if(frames_%120==0)publish();
     }catch(const std::exception& e){fault(e.what());throw;}

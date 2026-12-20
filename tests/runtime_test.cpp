@@ -880,6 +880,21 @@ int main(int argc,char** argv){
     // SDK restore loads both original game memory and its matching mod metadata.
     metadata=saved;int32_t old=10000;std::memcpy(memory.at(0x1A79F8),&old,4);game.changed_save();
     game.step(state,status);require(bolts()==20000&&game.journal.cursor==7);
+    // Raritanium Multiplier: each Raritanium the game adds counts that many times; spending, a load
+    // and the setting at 1 are left as the game has them.
+    {auto rar=[]{int32_t v;std::memcpy(&v,memory.at(0x1A79F8+4),4);return v;};
+     auto set=[](int32_t v){std::memcpy(memory.at(0x1A79F8+4),&v,4);};
+     set(5);game.step(state,status);set(6);game.step(state,status);require(rar()==6); // 1: the game's own
+     game.raritanium_multiplier=10;game.step(state,status);require(rar()==6);       // the first frame reads it
+     set(7);game.step(state,status);require(rar()==16);                              // 1 picked up: 10
+     set(19);game.step(state,status);require(rar()==46);                             // 3 at once: 30
+     set(5);game.step(state,status);require(rar()==5);                               // spent: as it is
+     set(100);++status.loads;game.step(state,status);require(rar()==100);            // a save loaded
+     set(0x7FFFFFF0);--status.loads;game.step(state,status);
+     set(0x7FFFFFF2);game.step(state,status);require(rar()==0x7FFFFFFF);             // no overflow
+     game.raritanium_multiplier=99;set(0);game.step(state,status);
+     set(1);game.step(state,status);require(rar()==30);                              // past the end: 30
+     game.raritanium_multiplier=1;set(0);}
     state["connected"]=false;game.step(state,status);require(game.active());
     state["connected"]=true;int health=10;std::memcpy(memory.at(0x18C2EC),&health,4);
     state["death_events"]=json::array({{{"time",123.0}}});game.step(state,status);
