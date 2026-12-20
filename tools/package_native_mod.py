@@ -23,6 +23,8 @@ packaged=module.package(a.input,a.output)
 with ZipFile(packaged) as archive:
     if archive.read('LICENSE.APRac2')!=upstream.read_bytes():
         raise RuntimeError('Packaged APRac2 license differs from the original notice')
+    if 'ui/tools/reward_models/generate.py' not in archive.namelist():
+        raise RuntimeError('The package lacks the reward model generator (ui/tools/reward_models)')
 # The archive keeps the SDK's name, <id>-<version>-<platform>.zip: the launcher and the OpenRAC
 # mod index find a release's archives by it.
 print(packaged)

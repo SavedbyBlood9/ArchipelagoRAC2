@@ -27,6 +27,8 @@ void load(openrac::Mod& mod) {
         runtime->show_rewards=mod.setting<bool>("show_rewards");
         runtime->boldan_any_hour=mod.setting<bool>("boldan_nanotech_any_hour");
         runtime->reward_models=mod.setting<bool>("reward_models");
+        runtime->item_puzzles_on=mod.setting<bool>("item_puzzles");
+        runtime->raritanium_multiplier=static_cast<int>(mod.setting<int64_t>("raritanium_multiplier"));
         runtime->install();
     }
     bridge.start(server,slot,mod.setting<std::string>("password"));
@@ -45,5 +47,5 @@ void load(openrac::Mod& mod) {
     mod.info(runtime?"ArchipelagoRAC2 experimental native gameplay loaded":"ArchipelagoRAC2 connection validation loaded; gameplay setting is off");
 }
 }
-OPENRAC_MOD_CPP("archipelago-rac2", "0.7.0", load)
+OPENRAC_MOD_CPP("archipelago-rac2", "0.7.1", load)
 extern "C" OPENRAC_MOD_EXPORT void openrac_mod_unload(void) { bridge.stop(); runtime.reset(); }

@@ -202,7 +202,8 @@ int main(void) {
             }
         }
     }
-    /* Vendor preview borrows the reward identity only during the native renderer, retaining the slot's purchase identity. */
+    /* A reward weapon is the mod's model too, with its adjustment, in the preview of the ammunition
+     * model; the row is the slot weapon's again at once (its price, purchase and texts). */
     rm_write(0x1A8BB0, 5);
     rm_write(0x21F240 + 0x740, 1);
     rm_write(0x21F240 + 0x80, 0);
@@ -210,8 +211,8 @@ int main(void) {
     rm_write(0x21F240 + 0x144, 0);
     result_item = 28;
     rm_preview();
-    assert(preview_item == rm_items[28].value && preview_ammo == 0);
-    assert(rm_read(0x21F240 + 0x140) == 30);
+    assert(preview_item == 30 && preview_ammo == 1 && rm.menu_custom);
+    assert(rm_read(0x21F240 + 0x140) == 30 && rm_read(0x21F240 + 0x144) == 0);
     result_item = 0;
     rm_preview();
     assert(preview_ammo == 1 && rm_read(0x21F240 + 0x144) == 0 && rm.menu_custom);

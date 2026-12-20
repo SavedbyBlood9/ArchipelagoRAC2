@@ -2,7 +2,7 @@
   "format": 2,
   "id": "archipelago-rac2",
   "name": "ArchipelagoRAC2",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "author": "ArchipelagoRAC2 contributors; based on APRac2 by evilwb / Will Becker",
   "description": "Experimental Archipelago multiworld for Going Commando USA v1.01 and v2.00, and Locked & Loaded PAL. Gameplay decisions run in the mod using OpenRAC API 1.40 queries; no private host overrides or activation bytes. Based on evilwb/APRac2.",
   "license": "MIT",
@@ -14,6 +14,7 @@
       "ntsc2"
     ]
   },
+  "assets": "ui",
   "hooks": [
     "Item_Give",
     "Item_Equip",
@@ -103,11 +104,27 @@
       "description": "Platinum Bolt, Nanotech Boost, gadget, apartment, Hypnomatic Part and wrench-upgrade pickups and the Megacorp and Gadgetron vendors show the model of what their location gives (another player's item as a multicoloured Platinum Bolt), once tools/reward_models/generate.py has made the models from your own game data. Off, or the models not made: the game's own models. Reload the mod after changing this option."
     },
     {
+      "key": "item_puzzles",
+      "name": "Item puzzles win when started",
+      "type": "bool",
+      "default": false,
+      "description": "An Electrolyzer or Infiltrator puzzle you start (Triangle at it, with the item) is won at once, as if you had played it: what it opens opens, and the game saves it. Nothing is solved before you start it. Off: play them as the game has them."
+    },
+    {
       "key": "boldan_nanotech_any_hour",
       "name": "Boldan Nanotech at any hour",
       "type": "bool",
       "default": false,
       "description": "The Nanotech Boost by Boldan's clock tower, which the game shows only on an even-numbered hour of the console's clock, can be collected at any hour. The clock keeps its own time, hands and chimes."
+    },
+    {
+      "key": "raritanium_multiplier",
+      "name": "Raritanium Multiplier",
+      "type": "int",
+      "default": 1,
+      "min": 1,
+      "max": 30,
+      "description": "Each Raritanium picked up counts this many times. 1 is the game's own."
     }
   ]
 }

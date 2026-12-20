@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "openrac/openrac_mod.h"
+#include "reward_store.h"
 
 typedef struct {
     const char* path;
@@ -94,10 +95,6 @@ static int rm_ap_item(int id) {
     return -1;
 }
 
-static int rm_native_vendor(int item) {
-    return item >= 21 && item <= 43 && item != 23;
-}
-
 static void rm_clear_menu(void) {
     openrac_moby_model m;
     memset(&m, 0, sizeof m);
@@ -124,7 +121,9 @@ static int rm_vendor_item(void) {
     }
 
     memcpy(row, rm.api->memory + root + 0x140 + c * 0x18, sizeof row);
-    return row[1] == 0 && row[4] == 0 && row[5] == 0
+    /* A row's +0x10 is the game's mark of a Gadgetron special weapon the player owns (12, 14, 17,
+     * 18, 53; shop_mark_item_owned): its slot is still for sale, as a slot, so it is not looked at. */
+    return row[1] == 0 && row[5] == 0
                ? rm.resolve(rm.context, rm_read(root + 0x744) ? 5 : 4, -1, row[0])
                : -1;
 }
@@ -146,6 +145,12 @@ static int rm_handle(int item, int profile) {
     int variant = (profile == 6 || profile == 7) ? 1 : 0;
     const char* path = rm_items[item].path;
     char full[256];
+
+    /* In the vendors the Bomb and Decoy Gloves (and their Mega forms) hold the vendor's pose. */
+    if ((profile == 0 || profile == 1) && (rm_items[item].cls == 192 || rm_items[item].cls == 562)) {
+        variant = 2;
+        path = rm_items[item].cls == 192 ? "bomb-glove-vendor.glb" : "decoy-glove-vendor.glb";
+    }
 
     if (variant) {
         if (item == 6) {
@@ -170,7 +175,7 @@ static int rm_handle(int item, int profile) {
     }
 
     if (rm.handles[variant][item] == -2) {
-        return -1;
+        return variant == 2 ? rm_handle(item, 2) : -1;
     }
 
     snprintf(full, sizeof full, "reward-models/%s", path);
@@ -179,13 +184,19 @@ static int rm_handle(int item, int profile) {
     if (rm.handles[variant][item] < 0) {
         rm.handles[variant][item] = -2;
 
+        /* Models generated before the posed gloves: the gloves' own model. */
+        if (variant == 2) {
+            return rm_handle(item, 2);
+        }
+
         if (!rm.asset_warning) {
             rm.asset_warning = 1;
             rm.api->log(
                 rm.mod,
                 OPENRAC_LOG_WARN,
-                "Reward models not prepared: run tools/reward_models/generate.py with your "
-                "extracted RAC2 data, then reload the mod. Original models remain visible."
+                "Reward models not prepared: run ui/tools/reward_models/generate.py with your "
+                "extracted RAC2 data (the mod's README says how), then reload the mod. Original models "
+                "remain visible."
             );
         }
 
@@ -217,6 +228,7 @@ static void rm_matrix(openrac_moby_model* out, int item, int profile, const open
             carrier = 1;
             scale = model->scale * a->size * 1.5f / 80.f;
         }
+
 
         for (k = 0; k < 3; ++k) {
             offset[k] *= carrier;
@@ -283,24 +295,17 @@ static void rm_preview(void) {
     entry = root + 0x140 + rm_read(root + 0x80) * 0x18;
     memcpy(row, rm.api->memory + entry, sizeof row);
 
-    if (rm_native_vendor(item)) {
-        /* Use the reward weapon's original native vendor presentation, retaining its normal scale,
-
-   * spin and preview pose. The original slot/price is restored before purchase logic runs. */
-        rm_write(entry, rm_items[item].value);
-        rm_write(entry + 8, rm_items[item].cls);
+    /* Every reward, a weapon too, is the mod's model with its tuned adjustment (profile 0 or 1), in
+     * the vendor's preview of the game's ammunition model (class 3291): the game's own preview of
+     * some weapons (the Pulse Rifle) is too large for the vendor's window. */
+    if (rm_handle(item, rm_read(root + 0x744) ? 1 : 0) < 0) {
         rm.preview();
-    } else {
-        if (rm_handle(item, rm_read(root + 0x744) ? 1 : 0) < 0) {
-            rm.preview();
-            return;
-        }
-
-        rm_write(entry + 4, 1);
-        rm.preview();
-        rm.menu_custom = 1;
+        return;
     }
 
+    rm_write(entry + 4, 1);
+    rm.preview();
+    rm.menu_custom = 1;
     memcpy(rm.api->memory + entry, row, sizeof row);
 }
 
@@ -366,8 +371,7 @@ static void rm_draw(void) {
         uint32_t at = root + 0x140 + i * 0x18;
         int key = rm_read(at), item;
 
-        if (key < 0 || key >= 56 || rm_read(at + 4) != 0 || rm_read(at + 16) != 0
-            || rm_read(at + 20) != 0) {
+        if (key < 0 || key >= 56 || rm_read(at + 4) != 0 || rm_read(at + 20) != 0) {
             continue;
         }
 
@@ -545,9 +549,25 @@ static void rm_boundary(void* user, uint32_t phase) {
             continue;
         }
 
+        /* A Nanotech Boost reward at a Nanotech pickup keeps the pickup's own mesh and size. */
+        if (item == 19 && profile == 4) {
+            continue;
+        }
+
         {
             openrac_moby_model m;
-            rm_matrix(&m, item, profile, o);
+            openrac_moby still = *o;
+
+            /* Clank's apartment and Tabora's OmniWrench 10000 case: the displays were tuned on a
+             * pickup with no turn of its own (the Swingshot's stands at -85 degrees in the level):
+             * it is given none, as there. */
+            if ((profile == 6 || profile == 7 || profile == 8) && rm.api->moby_pose) {
+                still.rotation[0] = still.rotation[1] = still.rotation[2] = 0;
+                rm.api->moby_pose(rm.mod, o->slot, &still);
+            }
+
+            rm_matrix(&m, item, profile, &still);
+
 
             if (m.model < 0) {
                 continue;
@@ -575,6 +595,45 @@ static void rm_boundary(void* user, uint32_t phase) {
     }
 
     memcpy(rm.overridden, seen, sizeof seen);
+}
+
+/* An update of the mod replaces its folder and the reward-models the player generated in it: keep
+ * a copy of them in the mod's data folder, and copy them back when they are gone. */
+static void rm_keep(void) {
+    char mod[1000], models[1024], store[1024], previous[1024];
+    const char* data;
+    int result;
+
+    if (rm.api->size < offsetof(openrac_api, data_dir) + sizeof rm.api->data_dir
+        || !rm.api->data_dir || !(data = rm.api->data_dir(rm.mod)) || rs_mod_dir(mod, sizeof mod)
+        || snprintf(store, sizeof store, "%s/reward-models", data) >= (int)sizeof store) {
+        return;
+    }
+
+    snprintf(models, sizeof models, "%s/reward-models", mod);
+
+    if (rs_previous_dir(mod, previous, sizeof previous - 16) == 0) {
+        strcat(previous, "/reward-models");
+    } else {
+        previous[0] = 0;
+    }
+
+    result = rs_sync(models, store, previous[0] ? previous : NULL);
+
+    if (result == RS_SAVED) {
+        rm.api->log(
+            rm.mod, OPENRAC_LOG_INFO, "Reward models kept in the mod's data folder for its updates."
+        );
+    } else if (result == RS_RESTORED) {
+        rm.api->log(
+            rm.mod, OPENRAC_LOG_INFO, "Reward models restored after the mod's update."
+        );
+    } else if (result < 0) {
+        rm.api->log(
+            rm.mod, OPENRAC_LOG_WARN,
+            "Reward models could not be copied to or from the mod's data folder."
+        );
+    }
 }
 
 static int rm_install(
@@ -606,6 +665,7 @@ static int rm_install(
         return 1;
     }
 
+    rm_keep();
     rm.ready = 1;
     return 0;
 }

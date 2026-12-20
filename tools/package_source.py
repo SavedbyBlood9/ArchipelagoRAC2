@@ -8,7 +8,7 @@ p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--output',type=Path,default=root.parent/'ArchipelagoRAC2-source.zip')
 a=p.parse_args()
 excluded={'.git','__pycache__','local-play','build','.pytest_cache'}
-packages={'rac2_openrac.apworld','archipelago-rac2-0.7.0-windows-x86_64.zip','aprac2-openrac-probe-0.3.0-windows-x86_64.zip'}
+packages={'rac2_openrac.apworld','archipelago-rac2-0.7.1-windows-x86_64.zip','aprac2-openrac-probe-0.3.0-windows-x86_64.zip'}
 files=[]
 for path in sorted(root.rglob('*')):
     rel=path.relative_to(root)

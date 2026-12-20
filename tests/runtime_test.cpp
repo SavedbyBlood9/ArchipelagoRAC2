@@ -78,6 +78,7 @@ int32_t original_text(int32_t id){
     char text[128];
     // Feltzin's first challenge's description: longer than a slot, as Hrugis Cloud's is.
     if(id==0x2FDB||id==0xEFF||id==0x2E71)std::snprintf(text,sizeof text,"Story%0*d",110,0);
+    else if(id==0x2FDF)std::snprintf(text,sizeof text,"Race"); // Feltzin's race's description (NTSC)
     else if(id>=0x1000&&id<0x1000+56)std::snprintf(text,sizeof text,"Item%d",id-0x1000);
     else if(id==kPrompt)std::snprintf(text,sizeof text,"Buy the Item39 for %%d bolts?");
     else if(id==0x3000)std::snprintf(text,sizeof text,"Win the Item38"); // an arena challenge's title
@@ -179,7 +180,13 @@ int go(openrac_mod*,int level){travel=level;return 0;}
 // Joba's Infiltrator lock (class 0xB29) in this slot while lock_listed; its state is its byte at +0x20.
 constexpr uint32_t kLockSlot=12;
 static bool lock_listed=false;
+bool puzzles_listed=false; // an Electrolyzer board (slot 5) and an Infiltrator ball (slot 6) at 0x600000
 int mobys(openrac_moby* out,int){
+    if(puzzles_listed){
+        const int classes[2]={2198,2856};
+        for(int k=0;k<2;++k){out[k]=openrac_moby{};out[k].size=sizeof out[k];out[k].slot=5+k;out[k].key=5+k;
+            out[k].oclass=classes[k];out[k].state=memory[0x600000+(5+k)*0x100+0x20];}
+        return 2;}
     if(lock_listed){out[0]=openrac_moby{};out[0].size=sizeof out[0];out[0].slot=kLockSlot;out[0].key=kLockSlot;
         out[0].oclass=0xB29;out[0].state=memory[0x2C0000+kLockSlot*0x100+0x20];return 1;}
     if(!victory)return 0;out[0].key=197;out[0].state=0x11;return 1;}
@@ -285,7 +292,7 @@ int main(int argc,char** argv){
                   {"enable_bolt_multiplier",1},{"no_kill_reward_degradation",1},{"no_revisit_reward_change",1},
                   {"free_challenge_selection",1},{"first_person_mode_glitch_in_logic",3},
                   {"randomize_megacorp_vendor",1},{"randomize_gadgetron_vendor",1},
-                  {"openrac",{{"active_locations",{10,11,12,13,14,20,21,22,120,32,33,31,40,50,54,61,86,90,91,110,111,121,141,143,172,180,181,182,191,300,301}}}}};
+                  {"openrac",{{"active_locations",{10,11,12,13,14,20,21,22,120,130,32,33,31,40,50,51,54,55,61,70,86,90,91,110,111,121,141,143,172,180,181,182,191,300,301}}}}};
     const bool default_options=argc>2&&std::string(argv[2])=="--default-options";
     if(default_options){options["free_challenge_selection"]=0;options["no_revisit_reward_change"]=0;}
     json state={{"connected",true},{"synced",true},{"identity",identity},{"options",options},
@@ -317,10 +324,12 @@ int main(int argc,char** argv){
     int32_t lancer=30;std::memcpy(memory.at(0x1A7398),&lancer,4);status.phase=OPENRAC_PLAY_LOADING;
     game.step(state,status);require(word(0x1A7398)==10); // the wrench in hand, while loading too
     status.phase=OPENRAC_PLAY_PLAYING;
-    // Oozla's store scene deletes itself when Maktar is on the map: on Oozla, location 11 not
-    // checked, Maktar's byte is off; checked, a received Maktar would be on it again.
-    // With the reward trigger's hook point the map stays the player's; only the trigger sees it off.
-    memory[0x1A7BC8+2]=1;status.level=1;game.step(state,status);require(memory[0x1A7BC8+2]==1);
+    // Oozla's store scene (Oozla's own copy of the reward trigger, class 3950) deletes itself when
+    // Maktar is on the map: on Oozla, location 11 not checked, Maktar's byte is off as Oozla loads and
+    // for 30 ticks of play, then the player's.
+    memory[0x1A7BC8+2]=1;status.level=1;status.loads+=1;game.step(state,status);require(memory[0x1A7BC8+2]==0);
+    for(int t=0;t<30;++t)game.step(state,status);
+    memory[0x1A7BC8+2]=1;game.step(state,status);require(memory[0x1A7BC8+2]==1);
     trigger_saw=-1;((void(*)(uint32_t))hooks.at("Moby_ItemRewardTrigger_Update"))(0);
     require(trigger_saw==0&&memory[0x1A7BC8+2]==1);
     {   // Dobbo's Facility Terminal, no reward trigger, is done at its first update with Hrugis Cloud on
@@ -355,6 +364,15 @@ int main(int argc,char** argv){
         memory[0x1A7BC8+4]=1;game.step(state,status);require(memory[0x1A7BC8+4]==1);
         game.journal.checks.erase(22);memory[0x1A7BC8+4]=0;
     }
+    {   // Siberius with Tabora on the map is as after the Thief: the truck's back door to him is shut.
+        // Location 70 not checked, Tabora is off the map on Siberius only; checked, left be.
+        require(!game.journal.checks.count(70));
+        memory[0x1A7BC8+8]=1;status.level=8;game.step(state,status);require(memory[0x1A7BC8+8]==1);
+        status.level=7;game.step(state,status);require(memory[0x1A7BC8+8]==0);
+        game.journal.checks.insert(70);
+        memory[0x1A7BC8+8]=1;game.step(state,status);require(memory[0x1A7BC8+8]==1);
+        game.journal.checks.erase(70);memory[0x1A7BC8+8]=0;
+    }
     {   // Maktar's Photo Booth, no reward trigger, waits with Endako off the map only: location 21 not
         // checked, Endako is off the map by the booth only; checked, left be.
         const uint32_t table=disc_version=="ntsc2"?0x1B1ADC:0x1B1B5C,first=0x600000,booth=first+0x100;
@@ -378,6 +396,13 @@ int main(int argc,char** argv){
         status.loads=501;game.step(state,status);require(memory[0x1A7BC8+13]==0); // landed again
         game.journal.checks.insert(120);memory[0x1A7BC8+13]=1;status.loads=502;game.step(state,status);require(memory[0x1A7BC8+13]==1);
         game.journal.checks.erase(120);memory[0x1A7BC8+13]=0;status.loads=1;
+        // Boldan's scene at Fizzwidget, the path's end, is its own copy too, with Aranos Prison (14):
+        // location 130 not checked, it is off the map as Boldan loads and for 30 ticks; checked, left be.
+        memory[0x1A7BC8+14]=1;status.level=13;status.loads=600;game.step(state,status);require(memory[0x1A7BC8+14]==0);
+        for(int t=0;t<29;++t){game.step(state,status);require(memory[0x1A7BC8+14]==0);}
+        game.step(state,status);memory[0x1A7BC8+14]=1;game.step(state,status);require(memory[0x1A7BC8+14]==1); // over
+        game.journal.checks.insert(130);status.loads=601;game.step(state,status);require(memory[0x1A7BC8+14]==1);
+        game.journal.checks.erase(130);memory[0x1A7BC8+14]=0;status.loads=1;
         std::memcpy(memory.at(table),keep,12);std::memset(memory.at(first),0,0x200);at(0,0,0);
     }
     status.level=24;game.step(state,status);
@@ -550,6 +575,11 @@ int main(int argc,char** argv){
         require(text_at(text(kPrompt))=="Buy the Item39 for %d bolts?"); // outside its update, the game's
         // The vendor's row under the cursor, the Pulse Rifle's slot not bought: the location's item.
         int32_t kept_planets[25];std::memcpy(kept_planets,memory.at(0x139948),sizeof kept_planets);
+        {   // A ship's map listing a planet twice (Notak) lists it once, in its order.
+            const int32_t twice[25]={24,6,1,6,4};std::memcpy(memory.at(0x139948),twice,sizeof twice);
+            game.step(state,status);int32_t now[25];std::memcpy(now,memory.at(0x139948),sizeof now);
+            require(now[0]==24&&now[1]==6&&now[2]==1&&now[3]==4&&now[4]==0);
+            std::memcpy(memory.at(0x139948),kept_planets,sizeof kept_planets);}
         {int32_t planets[25];std::memcpy(planets,memory.at(0x139948),sizeof planets);int k=0;   // Oozla on the map
          bool on=false;for(int p:planets)on=on||p==1;while(!on&&k<24&&planets[k]>0)++k;
          if(!on){int32_t oozla=1;std::memcpy(memory.at(0x139948+k*4),&oozla,4);}}
@@ -575,7 +605,31 @@ int main(int argc,char** argv){
         for(const auto& m:story)if(disc_version==m.v){
             char want[256];std::snprintf(want,sizeof want,"Story%0*d Reward: Item2",110,0);
             const int32_t at=text(m.story);require(text_at(at)==want);
-            text(m.title);text(m.line);require(text_at(at)==want);}
+            text(m.title);text(m.line);require(text_at(at)==want);
+            // With the level's glyph table (NTSC: Feltzin's at 0x2A2DB0, each glyph's 4th byte its
+            // advance) the reward is on a line of its own: the box (280 wide from x 117) wraps only
+            // words and breaks at a control byte past its edge, so the last line is filled with
+            // spaces, then 0x01. A glyph 10 wide, a digit 0: the description ends at x 167, 24 spaces.
+            if(disc_version==std::string("ntsc")){
+                for(int c=0;c<256;++c)memory[0x2A2DB0+c*4+3]=static_cast<uint8_t>(c>='0'&&c<='9'?0:10);
+                char padded[256];std::snprintf(padded,sizeof padded,"Story%0*d%24s\x01Reward: Item2",110,0,"");
+                require(text_at(text(m.story))==padded);
+                // The race: its reward line is drawn as the box's 7th line, at its bottom, and "All
+                // Rings: X" fell out of the box. Its location (55) and its platinum bolt's (51) not
+                // checked, both lines end its description as its lines 6 and 7, and its reward line is
+                // empty. A glyph 8 wide here: a line's spaces take it past 397, then 0x01.
+                for(int c=0;c<256;++c)memory[0x2A2DB0+c*4+3]=8;
+                state["scouts"]["55"]={{"item",77},{"location",55},{"player",2},{"item_name","Hookshot"},{"player_name","Friend"}};
+                state["scouts"]["51"]={{"item",78},{"location",51},{"player",2},{"item_name","Glider"},{"player_name","Friend"}};
+                game.step(state,status);
+                const char* parts[8]={"Race","","","","","","Reward: Hookshot (Friend)","All Rings: Glider (Friend)"};
+                std::string lines;
+                for(int k=0;k<8;++k){
+                    lines+=parts[k];
+                    if(k<7){int x=117+8*static_cast<int>(std::strlen(parts[k]));while(x<=397){lines+=' ';x+=8;}lines+='\x01';}
+                }
+                text(0x2FDA);require(text_at(text(0x2FDF))==lines);require(text_at(text(m.line)).empty());
+                for(int c=0;c<1024;++c)memory[0x2A2DB0+c]=0;}}
         // The Giant Clank pads and Maktar's portal: their notice, then the reward; the first race on
         // Joba: its location's item before the bolts it pays.
         state["scouts"]["90"]={{"item",1},{"location",90},{"player",1}};
@@ -853,6 +907,35 @@ int main(int argc,char** argv){
     // SDK restore loads both original game memory and its matching mod metadata.
     metadata=saved;int32_t old=10000;std::memcpy(memory.at(0x1A79F8),&old,4);game.changed_save();
     game.step(state,status);require(bolts()==20000&&game.journal.cursor==7);
+    // Raritanium Multiplier: each Raritanium the game adds counts that many times; spending, a load
+    // and the setting at 1 are left as the game has them.
+    {auto rar=[]{int32_t v;std::memcpy(&v,memory.at(0x1A79F8+4),4);return v;};
+     auto set=[](int32_t v){std::memcpy(memory.at(0x1A79F8+4),&v,4);};
+     set(5);game.step(state,status);set(6);game.step(state,status);require(rar()==6); // 1: the game's own
+     game.raritanium_multiplier=10;game.step(state,status);require(rar()==6);       // the first frame reads it
+     set(7);game.step(state,status);require(rar()==16);                              // 1 picked up: 10
+     set(19);game.step(state,status);require(rar()==46);                             // 3 at once: 30
+     set(5);game.step(state,status);require(rar()==5);                               // spent: as it is
+     set(100);++status.loads;game.step(state,status);require(rar()==100);            // a save loaded
+     set(0x7FFFFFF0);--status.loads;game.step(state,status);
+     set(0x7FFFFFF2);game.step(state,status);require(rar()==0x7FFFFFFF);             // no overflow
+     game.raritanium_multiplier=99;set(0);game.step(state,status);
+     set(1);game.step(state,status);require(rar()==30);                              // past the end: 30
+     game.raritanium_multiplier=1;set(0);}
+    // Item puzzles win when started: a board playing (state 6, here while the port says menu, as it
+    // does for the Electrolyzer's) is put in its win (8), a ball waiting for a move (2) in its (5),
+    // each with its last state kept; off, they are the game's.
+    {const uint32_t table=relocate(disc_version=="ntsc2"?0x1B1ADCu:0x1B1B5Cu),first=0x600000,board=first+5*0x100,ball=first+6*0x100;
+     uint8_t keep[4];std::memcpy(keep,memory.at(table),4);const uint32_t at=first;std::memcpy(memory.at(table),&at,4);
+     const int16_t board_class=2198,ball_class=2856;
+     std::memcpy(memory.at(board+0xAA),&board_class,2);std::memcpy(memory.at(ball+0xAA),&ball_class,2);
+     memory[board+0x20]=6;memory[ball+0x20]=2;puzzles_listed=true;
+     const auto phase=status.phase;status.phase=OPENRAC_PLAY_MENU;
+     game.step(state,status);require(memory[board+0x20]==6&&memory[ball+0x20]==2); // off
+     game.item_puzzles_on=true;game.step(state,status);
+     require(memory[board+0x20]==8&&memory[board+0x94]==6&&memory[ball+0x20]==5&&memory[ball+0x94]==2);
+     game.item_puzzles_on=false;puzzles_listed=false;status.phase=phase;
+     std::memset(memory.at(board),0,0x200);std::memcpy(memory.at(table),keep,4);}
     state["connected"]=false;game.step(state,status);require(game.active());
     state["connected"]=true;int health=10;std::memcpy(memory.at(0x18C2EC),&health,4);
     state["death_events"]=json::array({{{"time",123.0}}});game.step(state,status);
