@@ -553,6 +553,11 @@ int main(int argc,char** argv){
         require(text_at(text(kPrompt))=="Buy the Item39 for %d bolts?"); // outside its update, the game's
         // The vendor's row under the cursor, the Pulse Rifle's slot not bought: the location's item.
         int32_t kept_planets[25];std::memcpy(kept_planets,memory.at(0x139948),sizeof kept_planets);
+        {   // A ship's map listing a planet twice (Notak) lists it once, in its order.
+            const int32_t twice[25]={24,6,1,6,4};std::memcpy(memory.at(0x139948),twice,sizeof twice);
+            game.step(state,status);int32_t now[25];std::memcpy(now,memory.at(0x139948),sizeof now);
+            require(now[0]==24&&now[1]==6&&now[2]==1&&now[3]==4&&now[4]==0);
+            std::memcpy(memory.at(0x139948),kept_planets,sizeof kept_planets);}
         {int32_t planets[25];std::memcpy(planets,memory.at(0x139948),sizeof planets);int k=0;   // Oozla on the map
          bool on=false;for(int p:planets)on=on||p==1;while(!on&&k<24&&planets[k]>0)++k;
          if(!on){int32_t oozla=1;std::memcpy(memory.at(0x139948+k*4),&oozla,4);}}

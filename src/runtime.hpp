@@ -122,6 +122,8 @@ private:
     // Joba's Infiltrator locks, open (the level's moby array as a giver's update in this load had it).
     void joba_locks(const openrac_play_status& st);
     int32_t raritanium_last_=-1;unsigned raritanium_loads_=~0u;
+    bool planet_listed(int planet)const;
+    void map_unique();
     void thief_trip(const openrac_play_status& st);int thief_from_=-1;
     void parts_tick(const openrac_play_status& st);unsigned parts_loads_=~0u;int parts_level_=-1;bool parts_playing_=false;
     int got_location(const char* text);std::set<int> got_here_;int got_bolt_=-1,got_boost_=-1;

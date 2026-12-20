@@ -1205,12 +1205,37 @@ bool Runtime::planet_open(int planet)const{
     for(int i=0;i<25;++i)if(read32(address("selectable_planets")+i*4)==planet)return true;
     return false;
 }
+// Whether the ship's map lists the planet (its menu's list, selectable_planets).
+bool Runtime::planet_listed(int planet)const{
+    for(int i=0;i<25;++i)if(read32(address("selectable_planets")+i*4)==planet)return true;
+    return false;
+}
+// The game's unlock (moby_mark_flag_and_append_to_list) appends the planet to the map's list unless
+// its byte of the map (unlocked_planets) is on, and this mod keeps that byte off for a planet whose
+// coordinates location is not checked (coords_hold, reward_trigger), and received coordinates list a
+// planet without it: so the game's unlock of a planet already listed would list it twice. It is not
+// passed on then; the byte is put on instead, as the game's unlock leaves it, where the mod is off.
 void Runtime::planet_unlock(int planet){
-    if(!enabled_||giving_){unlock_(planet);return;}
+    if(!enabled_||giving_){
+        if(planet_listed(planet)){if(!enabled_)write8(address("unlocked_planets")+planet,1);return;}
+        unlock_(planet);return;}
     // Level setup's automatic unlock is not a coordinate transmission.
     if(planet==level_)return;
     auto loc=planet_locations_.find(planet);if(loc!=planet_locations_.end()){check(loc->second);return;}
-    unlock_(planet);
+    if(!planet_listed(planet))unlock_(planet);
+}
+// The map's list with each planet once, in its order (a save whose list has one twice is mended).
+void Runtime::map_unique(){
+    int seen[25],n=0;bool changed=false;
+    for(int i=0;i<25;++i){
+        const int v=read32(address("selectable_planets")+i*4);
+        if(v<=0)continue;
+        if(std::find(seen,seen+n,v)!=seen+n){changed=true;continue;}
+        seen[n++]=v;
+    }
+    if(!changed)return;
+    for(int i=0;i<25;++i)write32(address("selectable_planets")+i*4,i<n?seen[i]:0);
+    status("ArchipelagoRAC2: the ship's map listed a planet twice; listed once now");
 }
 int Runtime::platinum_count(){return enabled_?std::min(40,count(301)):platinum_();}
 void Runtime::collection_progress(){
@@ -1241,7 +1266,8 @@ void Runtime::give(int id){
         int ammo=row.value("max_ammo",0);if(ammo>0)write32(address("current_ammo_table")+base*4,ammo);
     }else if(kind=="CoordData"){
         int planet=row["game_value"];
-        std::vector<int> planets{24};for(int i=0;i<25;++i){int v=read32(address("selectable_planets")+i*4);if(v>0&&v!=24&&v!=planet)planets.push_back(v);}
+        std::vector<int> planets{24};for(int i=0;i<25;++i){int v=read32(address("selectable_planets")+i*4);
+            if(v>0&&v!=24&&v!=planet&&std::find(planets.begin(),planets.end(),v)==planets.end())planets.push_back(v);}
         planets.push_back(planet);if(planets.size()>25)throw std::runtime_error("Ship map exceeds capacity");
         for(int i=0;i<25;++i)write32(address("selectable_planets")+i*4,i<static_cast<int>(planets.size())?planets[i]:0);
         write8(address("highlighted_planets")+planet,10);
@@ -1774,7 +1800,7 @@ void Runtime::step(const json& state,const openrac_play_status& st){
         if(state.at("identity")!=identity_)throw std::runtime_error("ArchipelagoRAC2 server identity changed during play");
         scouts_=state.value("scouts",json::object());
         if(st.loads!=loads_){loads_=st.loads;got_here_.clear();if(journal.visited.insert(level_).second)checkpoint();apply_options();}
-        if(st.phase==OPENRAC_PLAY_PLAYING||st.phase==OPENRAC_PLAY_MENU){receive(state);scan();progression();deaths(state,st);vendor_refresh();
+        if(st.phase==OPENRAC_PLAY_PLAYING||st.phase==OPENRAC_PLAY_MENU){receive(state);scan();progression();deaths(state,st);vendor_refresh();map_unique();
             // Original secondary inventory represents collected locations, never received ownership.
             for(const auto& item:item_locations_)write8(address("secondary_inventory")+item.first,journal.checks.count(item.second)?1:0);
             write8(address("clank_disabled"),0);write8(address("inventory")+4,1);
