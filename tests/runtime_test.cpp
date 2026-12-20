@@ -286,7 +286,7 @@ int main(int argc,char** argv){
                   {"enable_bolt_multiplier",1},{"no_kill_reward_degradation",1},{"no_revisit_reward_change",1},
                   {"free_challenge_selection",1},{"first_person_mode_glitch_in_logic",3},
                   {"randomize_megacorp_vendor",1},{"randomize_gadgetron_vendor",1},
-                  {"openrac",{{"active_locations",{10,11,12,13,14,20,21,22,120,32,33,31,40,50,51,54,55,61,86,90,91,110,111,121,141,143,172,180,181,182,191,300,301}}}}};
+                  {"openrac",{{"active_locations",{10,11,12,13,14,20,21,22,120,32,33,31,40,50,51,54,55,61,70,86,90,91,110,111,121,141,143,172,180,181,182,191,300,301}}}}};
     const bool default_options=argc>2&&std::string(argv[2])=="--default-options";
     if(default_options){options["free_challenge_selection"]=0;options["no_revisit_reward_change"]=0;}
     json state={{"connected",true},{"synced",true},{"identity",identity},{"options",options},
@@ -357,6 +357,15 @@ int main(int argc,char** argv){
         game.journal.checks.insert(22);
         memory[0x1A7BC8+4]=1;game.step(state,status);require(memory[0x1A7BC8+4]==1);
         game.journal.checks.erase(22);memory[0x1A7BC8+4]=0;
+    }
+    {   // Siberius with Tabora on the map is as after the Thief: the truck's back door to him is shut.
+        // Location 70 not checked, Tabora is off the map on Siberius only; checked, left be.
+        require(!game.journal.checks.count(70));
+        memory[0x1A7BC8+8]=1;status.level=8;game.step(state,status);require(memory[0x1A7BC8+8]==1);
+        status.level=7;game.step(state,status);require(memory[0x1A7BC8+8]==0);
+        game.journal.checks.insert(70);
+        memory[0x1A7BC8+8]=1;game.step(state,status);require(memory[0x1A7BC8+8]==1);
+        game.journal.checks.erase(70);memory[0x1A7BC8+8]=0;
     }
     {   // Maktar's Photo Booth, no reward trigger, waits with Endako off the map only: location 21 not
         // checked, Endako is off the map by the booth only; checked, left be.

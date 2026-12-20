@@ -1085,22 +1085,28 @@ void Runtime::silo_hold(const openrac_play_status& st){
     }
     silo_loads_=st.loads;
 }
-// The Jamming Array (level 26, Maktar Nebula's challenge): its towers destroyed, the scene that ends
-// it and puts Barlow on the map (Maktar: Deactivate Jamming Array) did not play when Barlow was on
-// the map already; its code is no reward trigger the trigger hook sees. So while the player is on
-// the Jamming Array, its location not checked, Barlow is off the map; elsewhere, Barlow received,
-// it is on it again.
+// Levels that turn their scene off by a planet's byte, not by a reward trigger the trigger hook sees:
+// while the player is on the level, its location not checked, the planet is off the map's bytes;
+// elsewhere, its coordinates received, it is on again. The map's list (the menu) keeps it.
+// - The Jamming Array (level 26, Maktar Nebula's challenge): its towers destroyed, the scene that
+//   ends it and puts Barlow on the map (Maktar: Deactivate Jamming Array) did not play when Barlow
+//   was on the map already.
+// - Siberius (7): with Tabora (8) on the map, the level is as after the Thief (func_L07_003F7BF0,
+//   func_L07_003FF618, func_L07_0040E198 read Tabora's byte), and the truck's back door to the
+//   Thief (Siberius: Defeat Thief) is shut.
 void Runtime::jamming_hold(int level){
-    constexpr int kBarlow=4,kJammingArray=26;
-    const auto found=planet_locations_.find(kBarlow);
-    if(found==planet_locations_.end()||!active_locations_.count(found->second))return;
-    const uint32_t on=address("unlocked_planets")+kBarlow;
-    int coords=0;
-    for(const auto& entry:items_)
-        if(entry.second.value("kind","")=="CoordData"&&entry.second.value("game_value",-1)==kBarlow){coords=entry.first;break;}
-    const bool held=level==kJammingArray&&!journal.checks.count(found->second);
-    if(held){if(read8(on))write8(on,0);}
-    else if(!read8(on)&&coords&&count(coords))write8(on,1);
+    constexpr struct{int planet,level;}kHolds[]={{4,26},{8,7}};
+    for(const auto& hold:kHolds){
+        const auto found=planet_locations_.find(hold.planet);
+        if(found==planet_locations_.end()||!active_locations_.count(found->second))continue;
+        const uint32_t on=address("unlocked_planets")+hold.planet;
+        int coords=0;
+        for(const auto& entry:items_)
+            if(entry.second.value("kind","")=="CoordData"&&entry.second.value("game_value",-1)==hold.planet){coords=entry.first;break;}
+        const bool held=level==hold.level&&!journal.checks.count(found->second);
+        if(held){if(read8(on))write8(on,0);}
+        else if(!read8(on)&&coords&&count(coords))write8(on,1);
+    }
 }
 // With the hook point: the planet bytes of this level's locations not checked are off only while a
 // reward trigger's update runs (it deletes itself, unplayed, when its planet is on the map), then
