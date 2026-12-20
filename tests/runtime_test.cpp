@@ -952,6 +952,30 @@ int main(int argc,char** argv){
      memory[0x1395C0]=0;status.level=14;game.step(state,status);require(at_x()==344.7f);
      hero_state=0;game.step(state,status);memory[0x1395E1]=1;clear();hero_state=63;game.step(state,status);require(at_x()==344.8f);
      game.skip_clank_on=false;hero_state=0;memory[0x1395E1]=0;clear();status.level=level;game.step(state,status);}
+    // Ship Shack buttons: the text read as the item randomizer's; hold L1+R1+L2+R2, press Start,
+    // and the next step flies to the Ship Shack, Start kept from the game until let go.
+    {rac2ap::ShackButtons keys;
+     require(keys.parse("L1+R1+L2+R2+Start")&&keys.held==0x0F00&&keys.press==0x0008);
+     require(keys.parse(" l1 + Cross ")&&keys.held==0x0400&&keys.press==0x4000);
+     require(keys.parse("Off")&&keys.press==0&&keys.parse("")&&keys.press==0);
+     require(!keys.parse("Start")&&!keys.parse("L1+L1")&&!keys.parse("L1+Jump")&&!keys.parse("L1+")&&keys.press==0);
+     const int level=status.level;status.level=3;game.step(state,status);travel=-1;
+     auto report=[&](uint16_t down,uint8_t* out){uint16_t raw=static_cast<uint16_t>(~down);out[0]=static_cast<uint8_t>(raw);out[1]=static_cast<uint8_t>(raw>>8);};
+     uint8_t pad[20]={};std::memset(pad,0xFF,sizeof pad);
+     report(0x0F00,pad);game.shack_pad(pad,20);                  // held
+     report(0x0F08,pad);pad[6]=0xFF;game.shack_pad(pad,20);      // Start pressed
+     require((pad[0]&0x08)!=0); // Start hidden from the game
+     report(0x0F08,pad);game.shack_pad(pad,20);require((pad[0]&0x08)!=0); // still held: still hidden
+     game.step(state,status);require(travel==24);travel=-1;
+     report(0x0F00,pad);game.shack_pad(pad,20);report(0x0F08,pad);game.shack_pad(pad,20);
+     report(0x0008,pad);game.shack_pad(pad,20);game.step(state,status);require(travel==24);travel=-1; // a second press
+     report(0x0000,pad);game.shack_pad(pad,20);report(0x0008,pad);game.shack_pad(pad,20);require((pad[0]&0x08)==0); // Start alone: the game's
+     game.step(state,status);require(travel==-1);
+     report(0x0F00,pad);game.shack_pad(pad,20);report(0x0F01,pad);game.shack_pad(pad,20); // the old Select: nothing
+     game.step(state,status);require(travel==-1);
+     status.level=24;game.step(state,status);report(0x0F00,pad);game.shack_pad(pad,20);report(0x0F08,pad);game.shack_pad(pad,20);
+     game.step(state,status);require(travel==-1); // at the Ship Shack: nothing
+     status.level=level;game.step(state,status);}
     state["connected"]=false;game.step(state,status);require(game.active());
     state["connected"]=true;int health=10;std::memcpy(memory.at(0x18C2EC),&health,4);
     state["death_events"]=json::array({{{"time",123.0}}});game.step(state,status);
