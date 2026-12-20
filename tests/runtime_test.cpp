@@ -733,9 +733,11 @@ int main(int argc,char** argv){
                 status.level=11;game.step(state,status);
                 require(text_at(text(won_electrolyzer))=="You have earned the \x0cItem38\x08"); // Maktar's, on Joba
                 require(text_at(text(won_boots))=="You have earned the \x0cItem19\x08");
-                // "You got the <Mapper>!", the Mothership beaten: the item of the location got at this load.
+                // "You got the <Mapper>!", the Mothership beaten: the item of the location got at this load,
+                // or of this level's location not checked yet (a pickup asks its text before the give).
                 {int32_t name=0x1000+5;memory[0x139568+5]=5;std::memcpy(memory.at(0x239BA0+5*0xE0+8),&name,4);}
-                status.level=18;game.step(state,status);require(text_at(text(0x129F))=="You got the \x0cItem5\x08!"); // not got yet
+                status.level=17;game.step(state,status);require(text_at(text(0x129F))=="You got the \x0cItem5\x08!"); // another level's
+                status.level=18;game.step(state,status);require(text_at(text(0x129F))=="You got \x0cHookshot (Friend)\x08!"); // before the give
                 ((void(*)(int32_t))hooks.at("Item_Give"))(5);
                 require(text_at(text(0x129F))=="You got \x0cHookshot (Friend)\x08!");
                 {   // The location's item this player's OmniWrench Upgrade: the game's words for it.

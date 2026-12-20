@@ -1753,7 +1753,9 @@ void Runtime::parts_tick(const openrac_play_status& st){
 }
 // The location a "You got ..." text of the game's is for: one checked during this load. The thing got
 // is the text's words after "You got" (an article, then the name, in colour or not): a platinum bolt
-// or a Nanotech Boost is the one last checked, a part this level's, an item its own location.
+// or a Nanotech Boost is the one last checked, a part this level's, an item its own location, which
+// may be about to be checked: a pickup (Todano's Sheepinator) asks its "You got" before the game
+// gives the item (Item_Give, which checks it), so this level's location not checked yet is it too.
 int Runtime::got_location(const char* text){
     if(std::strncmp(text,"You got ",8)!=0)return -1;
     std::string what;
@@ -1806,6 +1808,8 @@ int Runtime::got_location(const char* text){
         const int32_t id=item_text_id(game_value,8);const char* name=id>0?text_of(id):nullptr;
         if(name&&what==name){auto it=item_locations_.find(game_value);if(it!=item_locations_.end())location=it->second;break;}
     }
+    if(location>=0&&!got_here_.count(location)&&location/10==level_&&active_locations_.count(location)
+       &&!journal.checks.count(location)&&what!="Hypnomatic Part")return location; // about to be given
     return location>=0&&got_here_.count(location)?location:-1;
 }
 // The Thief beaten on Siberius (7), the game flies the hero to Tabora (8); Fizzwidget found on Boldan
