@@ -68,6 +68,9 @@ public:
     const char* text_of(int32_t id);
     int32_t text_put(const std::string& text);
     int32_t text_put_long(const std::string& text);
+    std::string box_lines(const std::string& text,const std::string& next)const;
+    const uint8_t* box_glyphs()const;
+    int32_t text_put_wide(const std::string& text,int slots);
     int32_t item_text_id(int item,int field)const;
     bool location_open(int location)const;
     std::string location_reward(int location);

@@ -78,6 +78,7 @@ int32_t original_text(int32_t id){
     char text[128];
     // Feltzin's first challenge's description: longer than a slot, as Hrugis Cloud's is.
     if(id==0x2FDB||id==0xEFF||id==0x2E71)std::snprintf(text,sizeof text,"Story%0*d",110,0);
+    else if(id==0x2FDF)std::snprintf(text,sizeof text,"Race"); // Feltzin's race's description (NTSC)
     else if(id>=0x1000&&id<0x1000+56)std::snprintf(text,sizeof text,"Item%d",id-0x1000);
     else if(id==kPrompt)std::snprintf(text,sizeof text,"Buy the Item39 for %%d bolts?");
     else if(id==0x3000)std::snprintf(text,sizeof text,"Win the Item38"); // an arena challenge's title
@@ -285,7 +286,7 @@ int main(int argc,char** argv){
                   {"enable_bolt_multiplier",1},{"no_kill_reward_degradation",1},{"no_revisit_reward_change",1},
                   {"free_challenge_selection",1},{"first_person_mode_glitch_in_logic",3},
                   {"randomize_megacorp_vendor",1},{"randomize_gadgetron_vendor",1},
-                  {"openrac",{{"active_locations",{10,11,12,13,14,20,21,22,120,32,33,31,40,50,54,61,86,90,91,110,111,121,141,143,172,180,181,182,191,300,301}}}}};
+                  {"openrac",{{"active_locations",{10,11,12,13,14,20,21,22,120,32,33,31,40,50,51,54,55,61,86,90,91,110,111,121,141,143,172,180,181,182,191,300,301}}}}};
     const bool default_options=argc>2&&std::string(argv[2])=="--default-options";
     if(default_options){options["free_challenge_selection"]=0;options["no_revisit_reward_change"]=0;}
     json state={{"connected",true},{"synced",true},{"identity",identity},{"options",options},
@@ -577,7 +578,31 @@ int main(int argc,char** argv){
         for(const auto& m:story)if(disc_version==m.v){
             char want[256];std::snprintf(want,sizeof want,"Story%0*d Reward: Item2",110,0);
             const int32_t at=text(m.story);require(text_at(at)==want);
-            text(m.title);text(m.line);require(text_at(at)==want);}
+            text(m.title);text(m.line);require(text_at(at)==want);
+            // With the level's glyph table (NTSC: Feltzin's at 0x2A2DB0, each glyph's 4th byte its
+            // advance) the reward is on a line of its own: the box (280 wide from x 117) wraps only
+            // words and breaks at a control byte past its edge, so the last line is filled with
+            // spaces, then 0x01. A glyph 10 wide, a digit 0: the description ends at x 167, 24 spaces.
+            if(disc_version==std::string("ntsc")){
+                for(int c=0;c<256;++c)memory[0x2A2DB0+c*4+3]=static_cast<uint8_t>(c>='0'&&c<='9'?0:10);
+                char padded[256];std::snprintf(padded,sizeof padded,"Story%0*d%24s\x01Reward: Item2",110,0,"");
+                require(text_at(text(m.story))==padded);
+                // The race: its reward line is drawn as the box's 7th line, at its bottom, and "All
+                // Rings: X" fell out of the box. Its location (55) and its platinum bolt's (51) not
+                // checked, both lines end its description as its lines 6 and 7, and its reward line is
+                // empty. A glyph 8 wide here: a line's spaces take it past 397, then 0x01.
+                for(int c=0;c<256;++c)memory[0x2A2DB0+c*4+3]=8;
+                state["scouts"]["55"]={{"item",77},{"location",55},{"player",2},{"item_name","Hookshot"},{"player_name","Friend"}};
+                state["scouts"]["51"]={{"item",78},{"location",51},{"player",2},{"item_name","Glider"},{"player_name","Friend"}};
+                game.step(state,status);
+                const char* parts[8]={"Race","","","","","","Reward: Hookshot (Friend)","All Rings: Glider (Friend)"};
+                std::string lines;
+                for(int k=0;k<8;++k){
+                    lines+=parts[k];
+                    if(k<7){int x=117+8*static_cast<int>(std::strlen(parts[k]));while(x<=397){lines+=' ';x+=8;}lines+='\x01';}
+                }
+                text(0x2FDA);require(text_at(text(0x2FDF))==lines);require(text_at(text(m.line)).empty());
+                for(int c=0;c<1024;++c)memory[0x2A2DB0+c]=0;}}
         // The Giant Clank pads and Maktar's portal: their notice, then the reward; the first race on
         // Joba: its location's item before the bolts it pays.
         state["scouts"]["90"]={{"item",1},{"location",90},{"player",1}};

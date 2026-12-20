@@ -462,6 +462,7 @@ const TextDisc kTextDiscs[]={
 // Each planet's three spaceship challenge locations: the menu's cases 1 to 3 (its first is the story's).
 const int kChallengeLocations[3][3]={{53,54,55},{102,103,104},{152,153,154}};
 const int kStoryChallengeLocations[3]={50,100,150};
+const int kRacePlatinumLocations[3]={51,101,151}; // each race's platinum bolt
 // The coordinates each story challenge gives in the game (Notak, Todano, Snivelak): its results say so
 // with "Downloaded coordinates for:", text 0x11EF + the level on the three discs.
 const int kStoryCoordinates[3]={6,12,16};
@@ -482,14 +483,100 @@ int32_t Runtime::text_put(const std::string& text){
 }
 // A text longer than a slot, in two side by side: the port keeps its slots in one block
 // (host/options.c), which this checks by their addresses; where they are not, one slot's.
-int32_t Runtime::text_put_long(const std::string& text){
+// A text longer than a slot, in `slots` side by side: the port keeps its slots in one block
+// (host/options.c), which this checks by their addresses; where they are not, one slot's.
+int32_t Runtime::text_put_wide(const std::string& text,int slots){
     if(!text_game_)return 0;
-    if(text_slot_==7)text_slot_=0;
-    const int32_t at=text_game_(0x7F10+text_slot_),next=text_game_(0x7F10+text_slot_+1);
-    if(at==0||static_cast<uint32_t>(next)!=static_cast<uint32_t>(at)+96u)return text_put(text);
-    text_slot_=(text_slot_+2)%8;
-    std::snprintf(reinterpret_cast<char*>(api_->memory+static_cast<uint32_t>(at)),192,"%s",text.c_str());
+    if(text_slot_+slots>8)text_slot_=0;
+    const int32_t at=text_game_(0x7F10+text_slot_);
+    for(int k=1;k<slots;++k)
+        if(at==0||static_cast<uint32_t>(text_game_(0x7F10+text_slot_+k))!=static_cast<uint32_t>(at)+96u*static_cast<uint32_t>(k))return text_put(text);
+    text_slot_=(text_slot_+slots)%8;
+    std::snprintf(reinterpret_cast<char*>(api_->memory+static_cast<uint32_t>(at)),96u*static_cast<size_t>(slots),"%s",text.c_str());
     return at;
+}
+int32_t Runtime::text_put_long(const std::string& text){return text_put_wide(text,2);}
+// The spaceship challenges' menus draw their texts in a box with the level's own word wrap
+// (FontPrintWrapped: Feltzin's func_L05_00302CE8, Hrugis Cloud's 0x3051E8, Gorn's 0x3032E8), 280 wide
+// from x 117. It has no line break: a word that does not fit goes to the next line, and a space or
+// control byte met past the box's right edge breaks the line (the control byte dropped, the space
+// drawn on the new one). So a line of its own is the one before it filled with spaces, then 0x01.
+// The advances are the level's glyph table's (each glyph's 4th byte), known on NTSC; elsewhere the
+// line follows a space.
+namespace{
+constexpr int kBoxLeft=117,kBoxRight=117+280;
+int glyph_advance(const uint8_t* glyphs,uint8_t c){return static_cast<int>(static_cast<int8_t>(glyphs[c*4+3]));}
+// The x after `text` in the box, as the wrap lays it out, and its line (from 0) in `line`.
+int box_end(const uint8_t* glyphs,const std::string& text,int& line){
+    int x=kBoxLeft;line=0;
+    for(size_t i=0;i<text.size();){
+        const uint8_t c=static_cast<uint8_t>(text[i]);
+        if(c==0x20||c<0x10){
+            // past the edge: a control byte is dropped, a space drawn on the new line
+            if(x>kBoxRight){x=kBoxLeft;++line;i+=c<0x10;continue;}
+        }else{
+            int end=x;
+            for(size_t j=i;j<text.size();++j){
+                const uint8_t d=static_cast<uint8_t>(text[j]);
+                if(j>i&&(d==0x20||d<0x10))break;
+                end+=glyph_advance(glyphs,d);
+            }
+            if(end>kBoxRight&&x!=kBoxLeft){x=kBoxLeft;++line;continue;} // the word goes to the next line
+        }
+        if(c<8||c>=16)x+=glyph_advance(glyphs,c); // 8 to 15 change the colour
+        ++i;
+    }
+    return x;
+}
+// The spaces that take the box's line from `x` past its right edge (a space past it would break the
+// line itself, and be drawn on the next).
+size_t box_pad(const uint8_t* glyphs,int x){
+    size_t pad=0;
+    while(x+static_cast<int>(pad)*glyph_advance(glyphs,0x20)<=kBoxRight)++pad;
+    return pad;
+}
+// The race's menu (NTSC): its description's ids (Feltzin's, Hrugis Cloud's, Gorn's). The reward line
+// is drawn 111 below the description's top, its 7th line (16 each), at the box's bottom: a second
+// line ("All Rings: X") fell out of the box. So both go in the description, ending on its line 7
+// (from 0), and the reward line is empty.
+constexpr int kRaceText[3]={0x2FDF,0x2FEB,0x2FF2};
+constexpr int kRaceSlots=4,kRaceLastLine=7;
+// `next` after `out` (its x and line) from the box's line `target`, a line of its own.
+bool race_add(const uint8_t* glyphs,std::string& out,int& x,int& line,const std::string& next,int target){
+    while(line<target){out+=std::string(box_pad(glyphs,x),' ')+'\x01';x=kBoxLeft;++line;}
+    if(line!=target)return false;
+    out+=next;x=box_end(glyphs,out,line);
+    return true;
+}
+// `text` (the race's description), then `reward` and `rings` each from a line of its own, the last
+// ending on the box's line 7: the reward from line 6, or higher when a name takes two lines; false
+// when they do not fit (a longer description, or more than the slots hold).
+bool race_lines(const uint8_t* glyphs,const std::string& text,const std::string& reward,const std::string& rings,std::string& out){
+    for(int first=kRaceLastLine-1;first>0;--first){
+        out=text;int line;int x=box_end(glyphs,out,line);
+        if(line>=first)return false;
+        if(!race_add(glyphs,out,x,line,reward,first)||!race_add(glyphs,out,x,line,rings,line+1))return false;
+        if(line<=kRaceLastLine)return line==kRaceLastLine&&out.size()<96u*kRaceSlots;
+    }
+    return false;
+}
+}
+// The level's glyph table for the spaceship challenges' box (NTSC), or null.
+const uint8_t* Runtime::box_glyphs()const{
+    const std::string v=api_->version?api_->version:"ntsc";
+    const uint32_t table=level_==5?0x002A2DB0u:level_==10?0x002A5230u:level_==15?0x002A1330u:0;
+    if(v!="ntsc"||!table||!api_->relocate_level_data)return nullptr;
+    const uint8_t* glyphs=api_->memory+api_->relocate_level_data(level_,table);
+    const int space=glyph_advance(glyphs,0x20);
+    return space>0&&space<=40&&glyph_advance(glyphs,'R')>0?glyphs:nullptr;
+}
+std::string Runtime::box_lines(const std::string& text,const std::string& next)const{
+    if(const uint8_t* glyphs=box_glyphs()){
+        int line;
+        const size_t pad=box_pad(glyphs,box_end(glyphs,text,line));
+        if(text.size()+pad+1+next.size()<192)return text+std::string(pad,' ')+'\x01'+next;
+    }
+    return text+" "+next;
 }
 int32_t Runtime::item_text_id(int item,int field)const{
     if(item<0||item>=56)return 0;
@@ -566,7 +653,8 @@ int32_t Runtime::text(int32_t id){
             }
         }
         // The first challenge's menu draws a reward line only for a replay's bolts, so before its first
-        // win its description says the reward, with the game's own "Reward: " in front.
+        // win its description says the reward, with the game's own "Reward: " in front, on a line of
+        // its own (box_lines).
         if(id==disc->story_text[planet]){
             const char* text=text_of(id);
             const char* line=text_of(disc->reward_line);
@@ -574,8 +662,26 @@ int32_t Runtime::text(int32_t id){
             const std::string name=location_open(location)?location_reward(location):"";
             if(text&&line&&!name.empty()){
                 const char* number=std::strchr(line,'%');
-                const std::string out=std::string(text)+" "+std::string(line,number?static_cast<size_t>(number-line):0)+name;
+                const std::string out=box_lines(text,std::string(line,number?static_cast<size_t>(number-line):0)+name);
                 if(const int32_t at=text_put_long(out))return at;
+            }
+        }
+        // The race (NTSC), its location and its platinum bolt's still to be checked: its description
+        // ends with both reward lines, and its reward line is empty (race_lines).
+        if(challenge_case_==3&&v=="ntsc"&&(id==kRaceText[planet]||id==disc->reward_line)){
+            const char* text=text_of(kRaceText[planet]);
+            const char* line=text_of(disc->reward_line);
+            const int location=kChallengeLocations[planet][2],bolt=kRacePlatinumLocations[planet];
+            const uint8_t* glyphs=box_glyphs();
+            const std::string name=location_open(location)?location_reward(location):"";
+            const std::string bolt_name=location_open(bolt)?location_reward(bolt):"";
+            if(glyphs&&text&&line&&!name.empty()&&!bolt_name.empty()){
+                const char* number=std::strchr(line,'%');
+                const std::string reward=std::string(line,number?static_cast<size_t>(number-line):0)+name;
+                std::string race;
+                if(race_lines(glyphs,text,reward,"All Rings: "+bolt_name,race)){
+                    if(const int32_t at=id==kRaceText[planet]?text_put_wide(race,kRaceSlots):text_put(""))return at;
+                }
             }
         }
         if(id==disc->reward_line&&challenge_case_>=0&&challenge_case_<=3){
@@ -583,10 +689,18 @@ int32_t Runtime::text(int32_t id){
             const int location=challenge_case_==0?kStoryChallengeLocations[planet]:kChallengeLocations[planet][challenge_case_-1];
             const char* line=text_of(id);
             const std::string name=location_open(location)?location_reward(location):"";
-            if(line&&!name.empty()){
+            // The last challenge, the race, has the planet's platinum bolt on its course: its line
+            // names that location's item too, on a line of its own ("All Rings: X", box_lines).
+            const int bolt=challenge_case_==3?kRacePlatinumLocations[planet]:-1;
+            const std::string rings=bolt>=0&&location_open(bolt)?location_reward(bolt):"";
+            if(line&&(!name.empty()||!rings.empty())){
                 const char* number=std::strchr(line,'%');
-                const std::string out=std::string(line,number?static_cast<size_t>(number-line):0)+name;
-                if(const int32_t at=text_put(out))return at;
+                // the race already won: the game's own line (its bolts)
+                const std::string reward=name.empty()?std::string(line)
+                    :std::string(line,number?static_cast<size_t>(number-line):0)+name;
+                const std::string after=rings.empty()?"":"All Rings: "+rings;
+                const std::string out=after.empty()?reward:box_lines(reward,after);
+                if(const int32_t at=after.empty()?text_put(out):text_put_long(out))return at;
             }
         }
     }
