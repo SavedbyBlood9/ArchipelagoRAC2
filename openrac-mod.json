@@ -104,6 +104,13 @@
       "description": "Platinum Bolt, Nanotech Boost, gadget, apartment, Hypnomatic Part and wrench-upgrade pickups and the Megacorp and Gadgetron vendors show the model of what their location gives (another player's item as a multicoloured Platinum Bolt), once tools/reward_models/generate.py has made the models from your own game data. Off, or the models not made: the game's own models. Reload the mod after changing this option."
     },
     {
+      "key": "skip_clank_sections",
+      "name": "Skip Clank sections",
+      "type": "bool",
+      "default": false,
+      "description": "When you become Clank on Endako (after Clank's rescue) or on Aranos Prison (the cell, then the swap by the lift), he is put at the end of his section: the game ends it as if you had walked there, plays its scene and gives Ratchet back. Off: play them as the game has them."
+    },
+    {
       "key": "item_puzzles",
       "name": "Item puzzles win when started",
       "type": "bool",

@@ -216,7 +216,8 @@ int word(uint32_t addr){int32_t v;std::memcpy(&v,memory.at(addr),4);return v;}
 int half(uint32_t addr){uint16_t v;std::memcpy(&v,memory.at(addr),2);return v;}
 int bolts(){int32_t n;std::memcpy(&n,memory.at(0x1A79F8),4);return n;}
 static float hero_at[3]={0,0,0}; // hero_pose's position
-int hero(openrac_pose* out){for(int k=0;k<3;++k)out->position[k]=hero_at[k];out->health=15;return OPENRAC_HOOK_OK;}
+static int hero_state=0;          // and state (63 to 95: Clank)
+int hero(openrac_pose* out){for(int k=0;k<3;++k)out->position[k]=hero_at[k];out->health=15;out->state=hero_state;return OPENRAC_HOOK_OK;}
 #ifdef OPENRAC_UI_LIST
 // The Item Log's page (OpenRAC 1.43): its callback, flags and Specials label, and its rows as set.
 static openrac_ui_fn log_fn=nullptr;static uint32_t log_flags=0;static std::string log_label;
@@ -936,6 +937,19 @@ int main(int argc,char** argv){
      require(memory[board+0x20]==8&&memory[board+0x94]==6&&memory[ball+0x20]==5&&memory[ball+0x94]==2);
      game.item_puzzles_on=false;puzzles_listed=false;status.phase=phase;
      std::memset(memory.at(board),0,0x200);std::memcpy(memory.at(table),keep,4);}
+    // Skip Clank sections: Clank on Endako, then Aranos Prison's two, goes to each section's end;
+    // off, Ratchet, a scene or Endako's done, he stays.
+    {const int level=status.level;const uint32_t pos=relocate(0x189EA0u);
+     auto at_x=[&]{float x;std::memcpy(&x,memory.at(pos),4);return x;};
+     auto clear=[&]{std::memset(memory.at(pos),0,12);};
+     clear();status.level=3;hero_state=63;game.step(state,status);require(at_x()==0.0f); // off
+     game.skip_clank_on=true;hero_state=0;game.step(state,status);require(at_x()==0.0f); // Ratchet
+     hero_state=64;game.step(state,status);require(at_x()==212.3f);
+     for(int k=0;k<3;++k){clear();game.step(state,status);}require(at_x()==0.0f); // 3 ticks, then left
+     hero_state=0;game.step(state,status);memory[0x1395C0]=1;hero_state=63;game.step(state,status);require(at_x()==0.0f); // done
+     memory[0x1395C0]=0;status.level=14;game.step(state,status);require(at_x()==344.7f);
+     hero_state=0;game.step(state,status);memory[0x1395E1]=1;clear();hero_state=63;game.step(state,status);require(at_x()==344.8f);
+     game.skip_clank_on=false;hero_state=0;memory[0x1395E1]=0;clear();status.level=level;game.step(state,status);}
     state["connected"]=false;game.step(state,status);require(game.active());
     state["connected"]=true;int health=10;std::memcpy(memory.at(0x18C2EC),&health,4);
     state["death_events"]=json::array({{{"time",123.0}}});game.step(state,status);
