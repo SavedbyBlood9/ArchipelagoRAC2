@@ -2,7 +2,7 @@
 
 Archipelago multiworld, with its own client, for Going Commando USA v1.01 and v2.00 and Locked & Loaded PAL SCES_516.07. Requires the generic inventory/story hooks and proposed gameplay-query API 1.40. Current stock releases without that integration cannot load this preview.
 
-Gameplay settings and the twenty formerly private override decisions run in the mod. No private activation bytes or host-patch installer are used. Set Server (the room's address, like archipelago.gg:38281), Slot name and Password in the mod's settings and enable experimental gameplay; the mod connects to the room itself. Wait for it to connect before starting a new campaign. Use separate API-preview cards and keep the previous release for rollback.
+Gameplay settings and the twenty formerly private override decisions run in the mod. No private activation bytes or host-patch installer are used. Set Server (the room's address, like archipelago.gg:38281), Slot name and Password in the mod's settings (Experimental native gameplay is on by default; off, the mod only checks the connection); the mod connects to the room itself. Wait for it to connect before starting a new campaign. Use separate API-preview cards and keep the previous release for rollback.
 
 Reward models (on by default): pickups and the vendors show the model of what their location gives, another player's item as a multicoloured Platinum Bolt, once the generator that comes with the mod (`ui/tools/reward_models`) has made the models from your own game data. It needs nothing beyond the OpenRAC launcher. Once, from the installed mod's folder (`%USERPROFILE%\OpenRAC\active\rac2\data\plugins\archipelago-rac2`), run in PowerShell:
 
