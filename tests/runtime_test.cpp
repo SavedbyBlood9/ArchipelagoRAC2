@@ -317,10 +317,12 @@ int main(int argc,char** argv){
     int32_t lancer=30;std::memcpy(memory.at(0x1A7398),&lancer,4);status.phase=OPENRAC_PLAY_LOADING;
     game.step(state,status);require(word(0x1A7398)==10); // the wrench in hand, while loading too
     status.phase=OPENRAC_PLAY_PLAYING;
-    // Oozla's store scene deletes itself when Maktar is on the map: on Oozla, location 11 not
-    // checked, Maktar's byte is off; checked, a received Maktar would be on it again.
-    // With the reward trigger's hook point the map stays the player's; only the trigger sees it off.
-    memory[0x1A7BC8+2]=1;status.level=1;game.step(state,status);require(memory[0x1A7BC8+2]==1);
+    // Oozla's store scene (Oozla's own copy of the reward trigger, class 3950) deletes itself when
+    // Maktar is on the map: on Oozla, location 11 not checked, Maktar's byte is off as Oozla loads and
+    // for 30 ticks of play, then the player's.
+    memory[0x1A7BC8+2]=1;status.level=1;status.loads+=1;game.step(state,status);require(memory[0x1A7BC8+2]==0);
+    for(int t=0;t<30;++t)game.step(state,status);
+    memory[0x1A7BC8+2]=1;game.step(state,status);require(memory[0x1A7BC8+2]==1);
     trigger_saw=-1;((void(*)(uint32_t))hooks.at("Moby_ItemRewardTrigger_Update"))(0);
     require(trigger_saw==0&&memory[0x1A7BC8+2]==1);
     {   // Dobbo's Facility Terminal, no reward trigger, is done at its first update with Hrugis Cloud on

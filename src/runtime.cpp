@@ -948,23 +948,28 @@ void Runtime::booth_hold(int level){
 // 120 not checked, Boldan is off the map while Todano loads and for 30 ticks of play after; then the
 // ship's map is the player's.
 void Runtime::silo_hold(const openrac_play_status& st){
-    constexpr int kBoldan=13;
+    // Todano's Rocket Silo (Boldan's coordinates) and Oozla's scene at the Megacorp store's end
+    // (Maktar Nebula's, func_L01_00410AD0): both are their level's copy of the reward trigger.
+    constexpr int kPlanets[2]={13,2};
     const int from=silo_from_;silo_from_=st.level;
-    const auto found=planet_locations_.find(kBoldan);
-    if(found==planet_locations_.end()||!active_locations_.count(found->second))return;
-    bool held=false;
-    if(scene_on(found->second,st.level)&&!journal.checks.count(found->second)){
-        if(from!=st.level||st.loads!=silo_loads_)silo_ticks_=0;
-        held=silo_ticks_<30;
-        if(st.phase==OPENRAC_PLAY_PLAYING)++silo_ticks_;
+    for(int k=0;k<2;++k){
+        const int planet=kPlanets[k];
+        const auto found=planet_locations_.find(planet);
+        if(found==planet_locations_.end()||!active_locations_.count(found->second))continue;
+        bool held=false;
+        if(scene_on(found->second,st.level)&&!journal.checks.count(found->second)){
+            if(from!=st.level||st.loads!=silo_loads_)silo_ticks_[k]=0;
+            held=silo_ticks_[k]<30;
+            if(st.phase==OPENRAC_PLAY_PLAYING)++silo_ticks_[k];
+        }
+        const uint32_t on=address("unlocked_planets")+planet;
+        int coords=0;
+        for(const auto& entry:items_)
+            if(entry.second.value("kind","")=="CoordData"&&entry.second.value("game_value",-1)==planet){coords=entry.first;break;}
+        if(held){if(read8(on))write8(on,0);}
+        else if(!read8(on)&&coords&&count(coords))write8(on,1);
     }
     silo_loads_=st.loads;
-    const uint32_t on=address("unlocked_planets")+kBoldan;
-    int coords=0;
-    for(const auto& entry:items_)
-        if(entry.second.value("kind","")=="CoordData"&&entry.second.value("game_value",-1)==kBoldan){coords=entry.first;break;}
-    if(held){if(read8(on))write8(on,0);}
-    else if(!read8(on)&&coords&&count(coords))write8(on,1);
 }
 // The Jamming Array (level 26, Maktar Nebula's challenge): its towers destroyed, the scene that ends
 // it and puts Barlow on the map (Maktar: Deactivate Jamming Array) did not play when Barlow was on
