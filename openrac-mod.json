@@ -86,8 +86,8 @@
       "key": "enable_gameplay",
       "name": "Experimental native gameplay",
       "type": "bool",
-      "default": false,
-      "description": "Requires the OpenRAC gameplay-query API 1.40 integration. Full campaigns remain experimental."
+      "default": true,
+      "description": "Gives the room's items, sends checks and applies the YAML's options. Off, the mod only checks the connection to the room. Requires the OpenRAC gameplay-query API 1.40 integration. Full campaigns remain experimental."
     },
     {
       "key": "show_rewards",

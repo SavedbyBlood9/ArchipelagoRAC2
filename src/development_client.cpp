@@ -42,7 +42,7 @@ void load(openrac::Mod& mod) {
         if (state.is_null()) line="ArchipelagoRAC2: connecting to "+server;
         else if (!state.value("error",std::string{}).empty()) line="ArchipelagoRAC2: "+state["error"].get<std::string>();
         else if (state.value("synced",false)) {
-            line="ArchipelagoRAC2: native seed and YAML received. Enable experimental gameplay on an API 1.40 host to play.";
+            line="ArchipelagoRAC2: native seed and YAML received. Turn on Experimental native gameplay in the mod's settings to play.";
         } else line="ArchipelagoRAC2: waiting for the Archipelago slot and item synchronization";
         if (line!=last) { mod.info(line); last=line; }
     });
