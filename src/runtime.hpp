@@ -178,7 +178,7 @@ public:
     void item_log(int page);
 private:
 #endif
-    void silo_hold(const openrac_play_status& st);int silo_from_=-1,silo_ticks_[2]={};uint32_t silo_loads_=~0u;
+    void silo_hold(const openrac_play_status& st);int silo_from_=-1,silo_ticks_[3]={};uint32_t silo_loads_=~0u;
     void give(int item);
     void check(int location);
     void receive(const json& state);

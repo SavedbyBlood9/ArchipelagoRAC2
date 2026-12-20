@@ -1062,11 +1062,12 @@ void Runtime::booth_hold(int level){
 // 120 not checked, Boldan is off the map while Todano loads and for 30 ticks of play after; then the
 // ship's map is the player's.
 void Runtime::silo_hold(const openrac_play_status& st){
-    // Todano's Rocket Silo (Boldan's coordinates) and Oozla's scene at the Megacorp store's end
-    // (Maktar Nebula's, func_L01_00410AD0): both are their level's copy of the reward trigger.
-    constexpr int kPlanets[2]={13,2};
+    // Todano's Rocket Silo (Boldan's coordinates), Oozla's scene at the Megacorp store's end
+    // (Maktar Nebula's, func_L01_00410AD0) and Boldan's at Fizzwidget, the path's end (Aranos
+    // Prison's, func_L13_0041CD20): all are their level's copy of the reward trigger.
+    constexpr int kPlanets[3]={13,2,14};
     const int from=silo_from_;silo_from_=st.level;
-    for(int k=0;k<2;++k){
+    for(int k=0;k<3;++k){
         const int planet=kPlanets[k];
         const auto found=planet_locations_.find(planet);
         if(found==planet_locations_.end()||!active_locations_.count(found->second))continue;

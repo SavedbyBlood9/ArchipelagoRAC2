@@ -286,7 +286,7 @@ int main(int argc,char** argv){
                   {"enable_bolt_multiplier",1},{"no_kill_reward_degradation",1},{"no_revisit_reward_change",1},
                   {"free_challenge_selection",1},{"first_person_mode_glitch_in_logic",3},
                   {"randomize_megacorp_vendor",1},{"randomize_gadgetron_vendor",1},
-                  {"openrac",{{"active_locations",{10,11,12,13,14,20,21,22,120,32,33,31,40,50,51,54,55,61,70,86,90,91,110,111,121,141,143,172,180,181,182,191,300,301}}}}};
+                  {"openrac",{{"active_locations",{10,11,12,13,14,20,21,22,120,130,32,33,31,40,50,51,54,55,61,70,86,90,91,110,111,121,141,143,172,180,181,182,191,300,301}}}}};
     const bool default_options=argc>2&&std::string(argv[2])=="--default-options";
     if(default_options){options["free_challenge_selection"]=0;options["no_revisit_reward_change"]=0;}
     json state={{"connected",true},{"synced",true},{"identity",identity},{"options",options},
@@ -390,6 +390,13 @@ int main(int argc,char** argv){
         status.loads=501;game.step(state,status);require(memory[0x1A7BC8+13]==0); // landed again
         game.journal.checks.insert(120);memory[0x1A7BC8+13]=1;status.loads=502;game.step(state,status);require(memory[0x1A7BC8+13]==1);
         game.journal.checks.erase(120);memory[0x1A7BC8+13]=0;status.loads=1;
+        // Boldan's scene at Fizzwidget, the path's end, is its own copy too, with Aranos Prison (14):
+        // location 130 not checked, it is off the map as Boldan loads and for 30 ticks; checked, left be.
+        memory[0x1A7BC8+14]=1;status.level=13;status.loads=600;game.step(state,status);require(memory[0x1A7BC8+14]==0);
+        for(int t=0;t<29;++t){game.step(state,status);require(memory[0x1A7BC8+14]==0);}
+        game.step(state,status);memory[0x1A7BC8+14]=1;game.step(state,status);require(memory[0x1A7BC8+14]==1); // over
+        game.journal.checks.insert(130);status.loads=601;game.step(state,status);require(memory[0x1A7BC8+14]==1);
+        game.journal.checks.erase(130);memory[0x1A7BC8+14]=0;status.loads=1;
         std::memcpy(memory.at(table),keep,12);std::memset(memory.at(first),0,0x200);at(0,0,0);
     }
     status.level=24;game.step(state,status);
