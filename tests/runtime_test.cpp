@@ -952,6 +952,23 @@ int main(int argc,char** argv){
      memory[0x1395C0]=0;status.level=14;game.step(state,status);require(at_x()==344.7f);
      hero_state=0;game.step(state,status);memory[0x1395E1]=1;clear();hero_state=63;game.step(state,status);require(at_x()==344.8f);
      game.skip_clank_on=false;hero_state=0;memory[0x1395E1]=0;clear();status.level=level;game.step(state,status);}
+    // Endako's apartment: its location (31 here; 30 is the game's) checked here with no Swingshot,
+    // playing for 30 ticks, puts the hero on the Swingshot course's end pad for 3 ticks; with the
+    // Swingshot (a new visit), he stays.
+    {const int level=status.level;const uint32_t pos=relocate(0x189EA0u);
+     auto at_x=[&]{float x;std::memcpy(&x,memory.at(pos),4);return x;};
+     auto clear=[&]{std::memset(memory.at(pos),0,12);};
+     const uint8_t swing=memory[0x1A7AF8+13];
+     status.level=3;hero_state=0;clear();game.step(state,status);
+     game.item_give(20);
+     for(int k=0;k<30;++k){game.step(state,status);require(at_x()==0.0f);}
+     memory[0x1A7AF8+13]=0;
+     game.step(state,status);require(at_x()==356.66f);
+     for(int k=0;k<2;++k){clear();game.step(state,status);require(at_x()==356.66f);}
+     clear();game.step(state,status);require(at_x()==0.0f); // 3 ticks, then left
+     status.loads++;game.step(state,status);memory[0x1A7AF8+13]=1;game.item_give(20);            // a new visit, the Swingshot owned
+     for(int k=0;k<40;++k){game.step(state,status);require(at_x()==0.0f);}
+     memory[0x1A7AF8+13]=swing;status.level=level;game.step(state,status);}
     // Ship Shack buttons: the text read as the item randomizer's; hold L1+R1+L2+R2, press Start,
     // and the next step flies to the Ship Shack, Start kept from the game until let go.
     {rac2ap::ShackButtons keys;

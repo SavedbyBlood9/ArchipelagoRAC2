@@ -1222,6 +1222,34 @@ void Runtime::clank_skip(const openrac_play_status& st){
     std::memcpy(api_->memory+memory_address(0x189EA0u),to,sizeof to);
     if(clank_skip_ticks_++==0)status("ArchipelagoRAC2: Clank's section skipped");
 }
+// Endako's apartment: Clank's apartment gives its two locations (30, 31: the Swingshot's and the
+// Grind Boots'), and the way back to the ship is the Swingshot's course to its end pad (class 2437,
+// at 356.66, 184.89, 162.76), whose Triangle takes the hero to the ship. A player without the
+// Swingshot (the real inventory byte, 13) once those of them that are locations are newly checked
+// there (got_here_), out of the scene and playing for 30 ticks, is put on that pad, by
+// g_hero_position for 3 ticks. With the Swingshot, the course is the game's.
+void Runtime::endako_apartment(const openrac_play_status& st){
+    // Each of the two that is a location checked here, by the game, this visit (neither: the game's own).
+    const bool a=active_locations_.count(30)!=0,b=active_locations_.count(31)!=0;
+    const bool done=(a||b)&&(!a||got_here_.count(30))&&(!b||got_here_.count(31));
+    if(st.level!=3||!enabled_){endako_done_=done;endako_ticks_=-1;return;}
+    if(done&&!endako_done_)endako_ticks_=0;
+    endako_done_=done;
+    if(endako_ticks_<0||!api_->hero_pose)return;
+    openrac_pose pose{};pose.size=sizeof pose;
+    if(api_->hero_pose(&pose)!=OPENRAC_HOOK_OK)return;
+    if(st.phase!=OPENRAC_PLAY_PLAYING||pose.state==97||(pose.state>=63&&pose.state<=95)){if(endako_ticks_<30)endako_ticks_=0;return;}
+    if(endako_ticks_<30){endako_ticks_++;return;}
+    if(endako_ticks_==30){
+        bool owned=read8(address("inventory")+13)!=0;
+        for(auto& v:views_)if(v.address==address("inventory")+13)owned=v.real!=0;
+        if(owned){endako_ticks_=-1;return;}
+    }
+    static constexpr float kPad[3]={356.66f,184.89f,163.2f};
+    std::memcpy(api_->memory+memory_address(0x189EA0u),kPad,sizeof kPad);
+    if(endako_ticks_==30)status("ArchipelagoRAC2: no Swingshot: put on the teleporter (Triangle to use it)");
+    if(++endako_ticks_>=33)endako_ticks_=-1;
+}
 // Maktar's arena (as the item randomizer's): the controller (class 2905) puts the player who leaves
 // its challenge menu (Triangle, its states 6 and 7, the list) on the bridges' side once the Electrolyzer's challenge
 // is won (the story's byte 0x31, 0x1395E9), else by the taxi; the bridges need the Electrolyzer.
@@ -1882,7 +1910,7 @@ void Runtime::step(const json& state,const openrac_play_status& st){
             for(int i=0;i<8;++i){int32_t slot=read32(address("quickselect")+i*4);
                 if((slot==30&&!count(115))||(slot==42&&!count(120)))write32(address("quickselect")+i*4,0);}
         }
-        joba_locks(st);item_puzzles(st);clank_skip(st);thief_trip(st);raritanium_tick(st);
+        joba_locks(st);item_puzzles(st);clank_skip(st);endako_apartment(st);thief_trip(st);raritanium_tick(st);
         if(shack_pending_){shack_pending_=false;if(st.phase==OPENRAC_PLAY_PLAYING&&st.level!=24)api_->play_travel(mod_,24);}
         if(frames_%120==0)publish();
     }catch(const std::exception& e){fault(e.what());throw;}
