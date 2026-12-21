@@ -134,6 +134,8 @@ private:
     void item_puzzles(const openrac_play_status& st);
     void clank_skip(const openrac_play_status& st);
     int clank_skip_ticks_=0,clank_skip_level_=-1;
+    void endako_apartment(const openrac_play_status& st);
+    bool endako_done_=false;int endako_ticks_=-1;
     int32_t raritanium_last_=-1;unsigned raritanium_loads_=~0u;
     bool planet_listed(int planet)const;
     void map_unique();
