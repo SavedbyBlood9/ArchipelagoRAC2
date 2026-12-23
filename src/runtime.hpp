@@ -101,6 +101,7 @@ public:
     int platinum_count();
     void serialize(unsigned out);
     void new_game();
+    void dynamo_scene_ready(uint32_t pickup);
     void giver(void(*original)(uint32_t),uint32_t moby,const std::vector<int>& items,bool parts=false,int mode=0);
     void count_kill(uint32_t moby,int32_t type);
     void vendor(int32_t hide_unowned);
