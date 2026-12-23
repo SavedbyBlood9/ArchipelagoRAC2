@@ -312,6 +312,8 @@ int main(int argc,char** argv){
         require(decision(OPENRAC_PLAY_QUERY_CHALLENGE_AVAILABLE,1,1)==1);
         require(decision(OPENRAC_PLAY_QUERY_REVISIT_BOLTS,50,500)==50);
         require(decision(OPENRAC_PLAY_QUERY_REVISIT_XP,10,100)==10);
+        game.changed_save();status.level=-1;game.step(state,status);require(!game.active());
+        require(decision(OPENRAC_PLAY_QUERY_REVISIT_XP,10,100)==10); // off for the save's own level too
         return 0;
     }
     require(memory[0x1A7B30+36]==0); // Received ownership must not mark its physical pickup.
@@ -430,6 +432,8 @@ int main(int argc,char** argv){
     require(decision(OPENRAC_PLAY_QUERY_ITEM_RESPAWN,1,0)==0);
     require(decision(OPENRAC_PLAY_QUERY_REVISIT_BOLTS,50,500)==500);
     require(decision(OPENRAC_PLAY_QUERY_REVISIT_XP,10,100)==100);
+    // An enemy only there on revisits has no first visit's reward: it keeps its own.
+    require(decision(OPENRAC_PLAY_QUERY_REVISIT_BOLTS,36,0)==36&&decision(OPENRAC_PLAY_QUERY_REVISIT_XP,47,0)==47);
     require(decision(OPENRAC_PLAY_QUERY_MENU_TEXT,0x2DC0,pal_fixture?0x1114:0x3202)==(pal_fixture?0x1114:0x3202));
     require(decision(OPENRAC_PLAY_QUERY_MENU_DATA,0,0x234500)==0x234500);
     require(decision(OPENRAC_PLAY_QUERY_MENU_TEXT,0x2DC0,0x3202,2)==0x2DC0);
@@ -909,6 +913,13 @@ int main(int argc,char** argv){
      require(!notice_text.empty());game.step(state,status);require(notice_text.empty());}
     // SDK restore loads both original game memory and its matching mod metadata.
     metadata=saved;int32_t old=10000;std::memcpy(memory.at(0x1A79F8),&old,4);game.changed_save();
+    // The save's own level loads before its first tick in play binds it: the revisit rewards are the
+    // room's option's by then (the title's ticks), for that room's save alone.
+    {auto title=status;title.level=-1;game.step(state,title);require(!game.active());
+     require(decision(OPENRAC_PLAY_QUERY_REVISIT_XP,10,100)==100&&decision(OPENRAC_PLAY_QUERY_REVISIT_XP,47,0)==47);
+     require(decision(OPENRAC_PLAY_QUERY_CHALLENGE_AVAILABLE,0,1)==0);
+     auto other=state;other["identity"]["slot"]=99;game.step(other,title);
+     require(decision(OPENRAC_PLAY_QUERY_REVISIT_XP,10,100)==10);}
     game.step(state,status);require(bolts()==20000&&game.journal.cursor==7);
     // Raritanium Multiplier: each Raritanium the game adds counts that many times; spending, a load
     // and the setting at 1 are left as the game has them.

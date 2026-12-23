@@ -117,6 +117,7 @@ private:
     openrac_mod* mod_;
     Bridge& bridge_;
     json data_,options_,identity_;
+    json waiting_identity_;bool waiting_revisit_=false; // the room's, while no save is bound
     bool enabled_=false, fresh_=false, giving_=false, error_=false;
     unsigned loads_=~0u,frames_=0;
     int level_=-1;
