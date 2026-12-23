@@ -30,9 +30,10 @@ std::vector<long long> all_locations() {
 json defaults() {
     return json{{"death_link", 0}, {"starting_weapons", 0}, {"randomize_megacorp_vendor", 0},
                 {"randomize_gadgetron_vendor", 0}, {"exclude_very_expensive_items", 1}, {"skip_wupash_nebula", 1},
-                {"enable_bolt_multiplier", 0}, {"no_revisit_reward_change", 0}, {"no_kill_reward_degradation", 0},
+                {"enable_bolt_multiplier", 0}, {"no_revisit_reward_change", 0}, {"no_kill_reward_degradation", 0}, {"no_arena_reward_degradation", 0},
                 {"free_challenge_selection", 0}, {"nanotech_xp_multiplier", 100}, {"weapon_xp_multiplier", 100},
-                {"extra_spaceship_challenge_locations", 0}, {"extend_weapon_progression", 0},
+                {"extra_spaceship_challenge_locations", 0}, {"extra_hoverbike_race_locations", 0}, {"extra_arena_challenge_locations", 0},
+                {"extend_weapon_progression", 0},
                 {"first_person_mode_glitch_in_logic", 0}};
 }
 

@@ -78,6 +78,13 @@ Ratchet & Clank 2:
   # the seed.
   no_kill_reward_degradation: false
 
+  # In the vanilla game, the experience an arena challenge's enemies give decreases once you have killed enough of
+  # them in that challenge, and is small to begin with (about 1 to 3 points a kill). Enabling this option removes
+  # this behavior and gives every arena kill as much as the planet's other enemies, about 4 points on Maktar Nebula
+  # and 12 on Joba (5 in its timed swarm challenges). A boss gives its own experience as in the game.
+  # Arena bolts are a fixed amount either way.
+  no_arena_reward_degradation: false
+
   # Makes all hoverbike and spaceship challenges selectable right away, which means you don't have to win a
   # challenge to access the next one.
   free_challenge_selection: false
@@ -99,6 +106,15 @@ Ratchet & Clank 2:
   # In the vanilla game, only the first challenge and the race challenge completed perfectly give an item as a
   # reward. If enabled, this option makes all spaceship challenges reward an item on first completion.
   extra_spaceship_challenge_locations: false
+
+  # In the vanilla game, only the first hoverbike race on Barlow and on Joba gives an item. If enabled, the other
+  # four races on each planet give an item the first time they are won, and their places add bolt packs to the pool.
+  extra_hoverbike_race_locations: false
+
+  # In the vanilla game, only the first arena challenge on Maktar and the first two on Joba give an item. If
+  # enabled, every other arena challenge gives an item the first time it is won, their places add bolt packs to the
+  # pool, and every arena challenge can be chosen from the start (the New Game+ ones aside; the Heavy Lancer and Mini-Nuke ones show once that weapon is upgraded).
+  extra_arena_challenge_locations: false
 
   # If enabled, make all weapon tiers obtainable through weapon experience. This means LV2 (orange) weapons can
   # upgrade into LV3 (yellow) weapons, which can then upgrade into LV4 (blue) weapons.

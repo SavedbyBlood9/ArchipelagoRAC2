@@ -362,14 +362,27 @@ def joba_arena_battle_rule(state: CollectionState, player: int) -> bool:
 
 
 def joba_arena_cage_match_rule(state: CollectionState, player: int) -> bool:
-    options = get_options(state, player)
+    # The cage's walls are walked with the Gravity Boots.
+    return joba_arena_battle_rule(state, player) and can_gravity(state, player)
 
-    if options.first_person_mode_glitch_in_logic >= FIRST_PERSON_MEDIUM:
-        return can_levitate(state, player)
 
-    return (can_dynamo(state, player)
-            and can_improved_jump(state, player)
-            and can_levitate(state, player))
+def joba_arena_gravity_rule(state: CollectionState, player: int) -> bool:
+    # The extra challenges in the cage (Arachnoid Battle, Hazard Cage Match, Impossible Challenge).
+    return joba_arena_battle_rule(state, player) and can_gravity(state, player)
+
+
+def arena_lancer_rule(state: CollectionState, player: int) -> bool:
+    # The menu shows it once the Lancer is upgraded (Heavy Lancer): its weapon XP, earned once it is had.
+    return state.has(Items.LANCER.name, player)
+
+
+def arena_gravity_bomb_rule(state: CollectionState, player: int) -> bool:
+    # The menu shows it once the Gravity Bomb is upgraded (Mini-Nuke): its weapon XP, earned once it is had.
+    return state.has(Items.GRAVITY_BOMB.name, player)
+
+
+def joba_arena_lancer_rule(state: CollectionState, player: int) -> bool:
+    return joba_arena_battle_rule(state, player) and arena_lancer_rule(state, player)
 
 
 def joba_hidden_cliff_pb_rule(state: CollectionState, player: int) -> bool:

@@ -13,6 +13,7 @@ USA v1.01 and PAL SCES_516.07 share the same YAML template. All 15 scalar game o
 | enable_bolt_multiplier | Native kill reward callback temporarily enables the multiplier outside NG+ |
 | no_revisit_reward_change | Mod-owned query level-data override retains base bolt and XP rewards |
 | no_kill_reward_degradation | Native repeated-kill scale table set to 100% |
+| no_arena_reward_degradation | Native arena experience caps (per challenge) raised so kills never give less, and their base experience raised to the planet's other enemies' |
 | free_challenge_selection | Mod-owned query arena, hoverbike and spaceship menu/input overrides |
 | nanotech_xp_multiplier | Original inverse scaling of health XP requirements (20..600%, default 100) |
 | weapon_xp_multiplier | Original inverse scaling of weapon XP requirements (30..600%, default 100) |
