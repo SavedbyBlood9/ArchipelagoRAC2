@@ -830,12 +830,24 @@ int main(int argc,char** argv){
         auto put=[&](uint32_t a,int32_t v){std::memcpy(memory.at(a),&v,4);};
         auto get=[&](uint32_t a){int32_t v;std::memcpy(&v,memory.at(a),4);return v;};
         const uint32_t hero_state=0x18C31C-0x24FC,choice=0x1A7398+12;
-        memory[0x18C31C]=0;put(choice,2);put(hero_state+0x22F0,2);put(hero_state+0x230C,2);put(hero_state+0x22D4,0);memory[0x1A7A09]=0;
+        memory[0x18C31C]=0;put(choice,2);put(hero_state+0x1334,2);put(hero_state+0x1338,2);put(hero_state+0x22F0,2);put(hero_state+0x230C,2);put(hero_state+0x22D4,0);memory[0x1A7A09]=0;
         memory[0x1A7AF8+3]=1;memory[0x1A7AF8+2]=0;hero();require(heli_seen==1&&memory[0x1A7AF8+2]==0);
         require(get(choice)==3&&get(hero_state+0x22D4)==3&&get(hero_state+0x230C)==3&&memory[0x1A7A09]==1);
+        // The slot made with the Heli-Pack at a level's start, no pack chosen (current 0).
+        put(hero_state+0x22F0,0);put(hero_state+0x22D4,0);hero();
+        require(get(hero_state+0x22D4)==3&&get(hero_state+0x22F0)==0);
+        // The game took the request and dropped its swap: asked again, the pack worn current.
+        put(hero_state+0x22F0,3);put(hero_state+0x22D4,0);hero();
+        require(get(hero_state+0x22D4)==3&&get(hero_state+0x22F0)==2);
+        // While the slot swaps, and with the Thruster-Pack worn, nothing is asked.
+        put(hero_state+0x22F0,3);put(hero_state+0x22D4,0);put(hero_state+0x1334,3);hero();
+        require(get(hero_state+0x22D4)==0&&get(hero_state+0x22F0)==3);
+        put(hero_state+0x1334,2);put(hero_state+0x1338,3);hero();
+        require(get(hero_state+0x22D4)==0&&get(hero_state+0x22F0)==3);
+        put(hero_state+0x1338,2);put(hero_state+0x22F0,2);
         memory[0x1A7AF8+2]=1;put(choice,2);put(hero_state+0x22D4,0);hero(); // the Heli-Pack had too: the player's
         require(get(choice)==2&&get(hero_state+0x22D4)==0);
-        memory[0x1A7AF8+2]=0;put(choice,0);put(hero_state+0x22F0,0);put(hero_state+0x230C,0);put(hero_state+0x22D4,0);memory[0x1A7A09]=0;
+        memory[0x1A7AF8+2]=0;put(choice,0);put(hero_state+0x1334,0);put(hero_state+0x1338,0);put(hero_state+0x22F0,0);put(hero_state+0x230C,0);put(hero_state+0x22D4,0);memory[0x1A7A09]=0;
         memory[0x1A7AF8+3]=0;hero();require(heli_seen==0&&memory[0x1A7AF8+2]==0);
     }
     {   // Extended Weapon Progression: a level-up past the game's own shows the game's message...
