@@ -993,6 +993,28 @@ int main(int argc,char** argv){
      status.level=24;game.step(state,status);report(0x0F00,pad);game.shack_pad(pad,20);report(0x0F08,pad);game.shack_pad(pad,20);
      game.step(state,status);require(travel==-1); // at the Ship Shack: nothing
      status.level=level;game.step(state,status);}
+    // Clank's part of Endako done here with neither pack: on the pad by Slim Cognito's ship for 3 ticks,
+    // not in a scene; done before this visit, or with
+    // the Thruster-Pack then the Heli-Pack received (the inventory is the receipts'), he stays.
+    {const int level=status.level;const uint32_t pos=relocate(0x189EA0u),done=0x1395C0u;
+     auto at_x=[&]{float x;std::memcpy(&x,memory.at(pos),4);return x;};
+     auto clear=[&]{std::memset(memory.at(pos),0,12);};
+     const uint8_t was=memory[done];
+     status.level=3;
+     for(int c=0;c<4;++c){
+        if(c==2)state["items"].push_back({{"item",2}});
+        if(c==3)state["items"].push_back({{"item",1}});
+        memory[done]=c==1;status.loads++;hero_state=97;clear();
+        for(int k=0;k<3;++k)game.step(state,status);
+        require((memory[0x1A7AF8+3]!=0)==(c>=2)&&(memory[0x1A7AF8+2]!=0)==(c==3));
+        memory[done]=1;
+        for(int k=0;k<40;++k){game.step(state,status);require(at_x()==0.0f);}
+        hero_state=0;
+        for(int k=0;k<30;++k){game.step(state,status);require(at_x()==0.0f);}
+        for(int k=0;k<3;++k){clear();game.step(state,status);require(at_x()==(c==0?295.79f:0.0f));}
+        clear();game.step(state,status);require(at_x()==0.0f);
+     }
+     memory[done]=was;status.level=level;game.step(state,status);}
     state["connected"]=false;game.step(state,status);require(game.active());
     state["connected"]=true;int health=10;std::memcpy(memory.at(0x18C2EC),&health,4);
     state["death_events"]=json::array({{{"time",123.0}}});game.step(state,status);

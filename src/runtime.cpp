@@ -1222,6 +1222,37 @@ void Runtime::clank_skip(const openrac_play_status& st){
     std::memcpy(api_->memory+memory_address(0x189EA0u),to,sizeof to);
     if(clank_skip_ticks_++==0)status("ArchipelagoRAC2: Clank's section skipped");
 }
+// The hero onto a pad: ticks from 0 (-1 none), counted once he is Ratchet and playing; at 30, with the
+// real inventory's item a or b (0 none) he stays, else he is put there for 3 ticks.
+void Runtime::pad_tick(const openrac_play_status& st,int& ticks,int a,int b,const float* pad,const char* line){
+    if(ticks<0||!api_->hero_pose)return;
+    openrac_pose pose{};pose.size=sizeof pose;
+    if(api_->hero_pose(&pose)!=OPENRAC_HOOK_OK)return;
+    if(st.phase!=OPENRAC_PLAY_PLAYING||pose.state==97||(pose.state>=63&&pose.state<=95)){if(ticks<30)ticks=0;return;}
+    if(ticks<30){ticks++;return;}
+    if(ticks==30){
+        const auto owned=[&](int id){if(!id)return false;bool own=read8(address("inventory")+id)!=0;
+            for(auto& v:views_)if(v.address==address("inventory")+id)own=v.real!=0;return own;};
+        if(owned(a)||owned(b)){ticks=-1;return;}
+        status(line);
+    }
+    std::memcpy(api_->memory+memory_address(0x189EA0u),pad,3*sizeof(float));
+    if(++ticks>=33)ticks=-1;
+}
+// Clank's part of Endako (the story's byte 0x1395C0 as Ratchet is back) gives the Heli-Pack's and the
+// Thruster-Pack's locations, and the way on is over the cranes to Slim Cognito's ship and the
+// teleporter by it (class 2437, at 295.79, 485.20, 135.46). A player with neither pack (2, 3), once it
+// is newly done this visit, is put on that pad; its Triangle opens the one by the ship too, as the
+// game has it.
+void Runtime::endako_clank_end(const openrac_play_status& st){
+    if(st.loads!=clank_end_loads_||st.level!=3||!enabled_){clank_end_loads_=st.loads;clank_end_done_=clank_end_ticks_=-1;}
+    if(st.level!=3||!enabled_||(st.phase!=OPENRAC_PLAY_PLAYING&&st.phase!=OPENRAC_PLAY_SCENE))return;
+    const int done=read8(0x1395C0u)!=0;
+    if(clank_end_done_==0&&done)clank_end_ticks_=0;
+    clank_end_done_=done;
+    static constexpr float kPad[3]={295.79f,485.2f,135.9f};
+    pad_tick(st,clank_end_ticks_,2,3,kPad,"ArchipelagoRAC2: no Heli-Pack or Thruster-Pack: put on the teleporter (Triangle to use it)");
+}
 // Endako's apartment: Clank's apartment gives its two locations (30, 31: the Swingshot's and the
 // Grind Boots'), and the way back to the ship is the Swingshot's course to its end pad (class 2437,
 // at 356.66, 184.89, 162.76), whose Triangle takes the hero to the ship. A player without the
@@ -1235,20 +1266,8 @@ void Runtime::endako_apartment(const openrac_play_status& st){
     if(st.level!=3||!enabled_){endako_done_=done;endako_ticks_=-1;return;}
     if(done&&!endako_done_)endako_ticks_=0;
     endako_done_=done;
-    if(endako_ticks_<0||!api_->hero_pose)return;
-    openrac_pose pose{};pose.size=sizeof pose;
-    if(api_->hero_pose(&pose)!=OPENRAC_HOOK_OK)return;
-    if(st.phase!=OPENRAC_PLAY_PLAYING||pose.state==97||(pose.state>=63&&pose.state<=95)){if(endako_ticks_<30)endako_ticks_=0;return;}
-    if(endako_ticks_<30){endako_ticks_++;return;}
-    if(endako_ticks_==30){
-        bool owned=read8(address("inventory")+13)!=0;
-        for(auto& v:views_)if(v.address==address("inventory")+13)owned=v.real!=0;
-        if(owned){endako_ticks_=-1;return;}
-    }
     static constexpr float kPad[3]={356.66f,184.89f,163.2f};
-    std::memcpy(api_->memory+memory_address(0x189EA0u),kPad,sizeof kPad);
-    if(endako_ticks_==30)status("ArchipelagoRAC2: no Swingshot: put on the teleporter (Triangle to use it)");
-    if(++endako_ticks_>=33)endako_ticks_=-1;
+    pad_tick(st,endako_ticks_,13,0,kPad,"ArchipelagoRAC2: no Swingshot: put on the teleporter (Triangle to use it)");
 }
 // Maktar's arena (as the item randomizer's): the controller (class 2905) puts the player who leaves
 // its challenge menu (Triangle, its states 6 and 7, the list) on the bridges' side once the Electrolyzer's challenge
@@ -1910,7 +1929,7 @@ void Runtime::step(const json& state,const openrac_play_status& st){
             for(int i=0;i<8;++i){int32_t slot=read32(address("quickselect")+i*4);
                 if((slot==30&&!count(115))||(slot==42&&!count(120)))write32(address("quickselect")+i*4,0);}
         }
-        joba_locks(st);item_puzzles(st);clank_skip(st);endako_apartment(st);thief_trip(st);raritanium_tick(st);
+        joba_locks(st);item_puzzles(st);clank_skip(st);endako_apartment(st);endako_clank_end(st);thief_trip(st);raritanium_tick(st);
         if(shack_pending_){shack_pending_=false;if(st.phase==OPENRAC_PLAY_PLAYING&&st.level!=24)api_->play_travel(mod_,24);}
         if(frames_%120==0)publish();
     }catch(const std::exception& e){fault(e.what());throw;}
