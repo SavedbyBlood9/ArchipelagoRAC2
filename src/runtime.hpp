@@ -58,6 +58,7 @@ public:
     uint32_t open_planets()const;
     void vendor_refresh();
     uint32_t vendor_planets_=0;
+    int vendor_armor_=0; // the armor worn when the armor vendor's list was made (an upgrade's icon)
     void reward_trigger(uint32_t moby);
     void arena_pad(const uint8_t* report,int size);
     void item_colors(int32_t id,uint32_t first,uint32_t second,uint32_t tint);
@@ -114,6 +115,17 @@ public:
     void count_kill(uint32_t moby,int32_t type);
     void vendor(int32_t hide_unowned);
     int vendor_price();
+    // The armor vendor (randomize_armor_vendor): its list, a purchase, a row's armor's slot.
+    void armor_vendor();
+    void armor_buy(uint32_t answer,uint32_t unused);
+    int armor_location(int armor)const;
+    int armor_row()const;
+    int armor_worn()const;
+    int next_armor()const;
+    void wear_armor(int armor);
+    void (*armor_build_)()=nullptr;
+    bool armor_told_=false;
+    void (*armor_buy_)(uint32_t,uint32_t)=nullptr;
     void play_query(openrac_play_query& query);
     Journal journal;
     bool active() const { return enabled_; }

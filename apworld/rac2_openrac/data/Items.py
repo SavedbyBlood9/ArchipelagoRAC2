@@ -22,6 +22,8 @@ def get_icon_id(item: ItemData) -> int:
         return 0xEAA2  # PLat Bolt icon
     elif item is NANOTECH_BOOST:
         return 0xEA9E  # Plus Icon `+`
+    elif isinstance(item, ArmorData):
+        return 0xEA92 + item.level  # The armor vendor's icons
     else:
         return 0xEA75  # Question Mark icon `?`
 
@@ -367,6 +369,19 @@ ARMOR_UPGRADE = ProgressiveUpgradeData(402, "Armor Upgrade", ["Tetrafiber Armor"
                                        lambda interface: interface.get_armor_level(),
                                        lambda interface, level: interface.set_armor_level(level))
 
+
+
+@dataclass
+class ArmorData(ItemData):
+    level: int  # the armor vendor's and the save's number of it, 1 to 4
+
+
+# Randomize Armor Vendor's items: the best one received is worn
+TETRAFIBER_ARMOR = ArmorData(403, "Tetrafiber Armor", 1)
+DURAPLATE_ARMOR = ArmorData(404, "Duraplate Armor", 2)
+ELECTROSTEEL_ARMOR = ArmorData(405, "Electrosteel Armor", 3)
+CARBONOX_ARMOR = ArmorData(406, "Carbonox Armor", 4)
+
 EQUIPMENT: Sequence[EquipmentData] = [
     HELI_PACK,
     THRUSTER_PACK,
@@ -486,7 +501,14 @@ UPGRADES: Sequence[ProgressiveUpgradeData] = [
     WRENCH_UPGRADE,
     ARMOR_UPGRADE
 ]
-ALL: Sequence[ItemData] = [*EQUIPMENT, *WEAPONS, *COORDS, *COLLECTABLES, *UPGRADES]
+# Keep in the correct order
+ARMORS: Sequence[ArmorData] = [
+    TETRAFIBER_ARMOR,
+    DURAPLATE_ARMOR,
+    ELECTROSTEEL_ARMOR,
+    CARBONOX_ARMOR,
+]
+ALL: Sequence[ItemData] = [*EQUIPMENT, *WEAPONS, *COORDS, *COLLECTABLES, *UPGRADES, *ARMORS]
 QUICK_SELECTABLE: Sequence[ItemData] = [
     *LV1_WEAPONS,
     SWINGSHOT,
@@ -532,5 +554,6 @@ def get_item_groups() -> Dict[str, Set[str]]:
         "Weapons": {w.name for w in WEAPONS},
         "Coordinates": {c.name for c in COORDS},
         "Equipment": {e.name for e in EQUIPMENT},
+        "Armor": {a.name for a in [*ARMORS, ARMOR_UPGRADE]},
     }
     return groups

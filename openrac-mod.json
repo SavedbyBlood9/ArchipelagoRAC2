@@ -32,6 +32,8 @@
     "Vendor_Price",
     "Vendor_Preview",
     "Vendor_DrawList",
+    "ArmorVendor_BuildList",
+    "ArmorVendor_Buy",
     "Arena_Prize",
     "Text_ById",
     "Moby_DynamoPickup_Update",

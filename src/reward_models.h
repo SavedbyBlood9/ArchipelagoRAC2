@@ -14,7 +14,8 @@ extern "C" {
 // A place's reward as the header's catalogue numbers it (rm_items), or -1 for the game's own model.
 // kind is the item randomizer's place kind (0 a giver, 1 Endako's direct write, 3 a platinum bolt, 4
 // and 5 the Megacorp and Gadgetron vendors' slots, 8 a Nanotech Boost, 9 a wrench seller, 10 a
-// Hypnomatic Part); key the item, the bolt's or boost's byte, the seller or the part.
+// Hypnomatic Part, 12 the armor vendor's slot); key the item, the bolt's or boost's byte, the seller, the
+// part or the armor.
 typedef int (*aprac2_rm_resolve)(void* context, int kind, int level, int key);
 // A USA v1.01 address the header reads, as this disc has it in the host's memory.
 typedef uint32_t (*aprac2_rm_address)(void* context, uint32_t primary);
@@ -28,6 +29,8 @@ int aprac2_rm_install(
 void aprac2_rm_enable(int on);
 // An Archipelago item of this game's (its id in the room) in the catalogue, or -1.
 int aprac2_rm_ap_item(int id);
+// The icon of the armor vendor's slot of an armor (1 to 4): its reward's, or the armor's own.
+int aprac2_rm_armor_icon(int armor);
 // Another player's item: the multicoloured Platinum Bolt.
 #define APRAC2_RM_OTHER_PLAYER 101
 

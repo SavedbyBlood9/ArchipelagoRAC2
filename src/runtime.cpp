@@ -52,6 +52,8 @@ int32_t hook_text(int32_t id){int32_t result=0;bool done=false;
 void hook_kill(uint32_t moby,int32_t type){protect([&]{current->count_kill(moby,type);});}
 void hook_vendor(int32_t hide){protect([&]{current->vendor(hide);});}
 int32_t hook_price(){int32_t result=0;protect([&]{result=current->vendor_price();});return result;}
+void hook_armor_vendor(){bool done=false;protect([&]{current->armor_vendor();done=true;});if(!done)current->armor_build_();}
+void hook_armor_buy(uint32_t answer,uint32_t unused){protect([&]{current->armor_buy(answer,unused);});}
 static void(*original_levelup)(int32_t)=nullptr;
 void hook_levelup(int32_t item){int before=0;protect([&]{before=current->check_record(item);});original_levelup(item);protect([&]{current->check_upgrade(item,before);});}
 void pad(void*,int port,uint8_t* report,int size){if(port==0)protect([&]{current->shack_pad(report,size);current->arena_pad(report,size);});}
@@ -235,6 +237,12 @@ void Runtime::install(){
     take("Weapon_LevelUp","void(i32)",(void*)hook_levelup,(void**)&original_levelup);
     take("Vendor_BuildList","void(i32)",(void*)hook_vendor,(void**)&vendor_);
     take("Vendor_Price","i32()",(void*)hook_price,(void**)&price_);
+    // The armor vendor (OpenRAC after SDK 1.33): optional, asked of hook_entry first.
+    armor_build_=nullptr;armor_buy_=nullptr;
+    if(api_->api_minor<21||!api_->hook_entry||(api_->hook_entry("ArmorVendor_BuildList","void()")&&api_->hook_entry("ArmorVendor_Buy","void(u32,u32)"))){
+        if(api_->hook(mod_,"ArmorVendor_Buy","void(u32,u32)",(void*)hook_armor_buy,(void**)&armor_buy_)!=OPENRAC_HOOK_OK)armor_buy_=nullptr;
+        if(armor_buy_&&api_->hook(mod_,"ArmorVendor_BuildList","void()",(void*)hook_armor_vendor,(void**)&armor_build_)!=OPENRAC_HOOK_OK)armor_build_=nullptr;
+    }
     levelup_=original_levelup;
     checks_install();
     for(std::size_t i=0;i<std::size(givers);++i)
@@ -997,6 +1005,29 @@ int32_t Runtime::text(int32_t id){
             }
         }
     }
+    // The armor vendor's row under the cursor: the armor's name and its description are its reward's.
+    if(const int armor=armor_row();armor>0){
+        const int location=armor_location(armor);
+        // The menu's tables: a name's text id and a description's, by armor (other ids on USA v2.00).
+        auto entry=[&](uint32_t table,int k){int32_t v;std::memcpy(&v,api_->memory+memory_address(table)+k*4,4);return v;};
+        const bool title=id==entry(0x1A8B60u,armor),about=id==entry(0x1AD250u,armor);
+        if((title||about)&&location_open(location)){
+            const std::string name=location_reward(location);
+            if(about){
+                const auto it=scouts_.find(std::to_string(location));
+                const int self=identity_.is_object()?identity_.value("slot",0):0;
+                if(it!=scouts_.end()&&it->value("player",0)==self){
+                    const auto own=items_.find(it->value("item",0));
+                    const std::string kind=own!=items_.end()?own->second.value("kind",""):"";
+                    const int value=own!=items_.end()?own->second.value("game_value",-1):-1;
+                    const int32_t desc=kind=="WeaponData"?item_text_id(value,0x46):kind=="ArmorData"&&value>=1&&value<=4?entry(0x1AD250u,value)
+                                      :it->value("item",0)==402?entry(0x1AD250u,next_armor()):0;
+                    if(desc>0)return text_(desc);
+                }
+            }
+            if(!name.empty())if(const int32_t at=text_put(name))return at;
+        }
+    }
     // A giver's update (an NPC's sale, a prize): the item it gives named as its location's item.
     if(text_giving_)for(int item:*text_giving_){
         const auto found=item_locations_.find(item);
@@ -1476,10 +1507,16 @@ void Runtime::give(int id){
     }else if(id==304){
         if(count(id)<127){int64_t bolts=read32(address("current_bolts"));bolts+=std::max<int64_t>(bolts/5,10000);write32(address("current_bolts"),static_cast<int32_t>(std::min<int64_t>(bolts,0x7FFFFFFF)));}
     }else if(id==401){int n=std::min(2,count(id)+1);write8(address("weapon_subid_table")+10,n==1?0x4A:0x4B);
-    }else if(id==402){write8(address("current_armor_level"),static_cast<uint8_t>(std::min(4,count(id)+1)));}
+    }else if(id==402){wear_armor(next_armor());
+    }else if(kind=="ArmorData"){wear_armor(row["game_value"].get<int>());}
     // 301/302/303 are derived from the durable receipt history, never from location flags.
     // OpenRAC keeps a notice up until the mod clears it: three seconds, as the item randomizer does.
-    if(api_->play_notice){std::string line="Received "+row["name"].get<std::string>();api_->play_notice(mod_,line.c_str());
+    if(api_->play_notice){std::string line="Received "+row["name"].get<std::string>();
+        if(id==402){ // which armor it made
+            static const char* const kArmors[5]={"","Tetrafiber","Duraplate","Electrosteel","Carbonox"};
+            const int worn=armor_worn();if(worn>0&&worn<=4)line+=std::string(": ")+kArmors[worn]+" Armor";
+        }
+        api_->play_notice(mod_,line.c_str());
         notice_frames_=std::string(api_->version?api_->version:"ntsc")=="pal"?150:180;}
 }
 void Runtime::initialize(){
@@ -1607,9 +1644,100 @@ uint32_t Runtime::open_planets()const{
 // A vendor on screen when a planet opens (its coordinates received): listed again at once, its
 // slots with it, on whatever planet the player is.
 void Runtime::vendor_refresh(){
+    if(!armor_build_&&!armor_told_&&options_.value("randomize_armor_vendor",0)){
+        armor_told_=true;
+        api_->log(mod_,OPENRAC_LOG_WARN,"ArchipelagoRAC2: this seed randomizes the armor vendor, but this OpenRAC has no hook points for it, so its four locations cannot be checked: update OpenRAC");
+    }
     if(!vendor_||read32(0x1A8BB0)!=5)return;
     int32_t kind;std::memcpy(&kind,api_->memory+memory_address(0x21F240u)+0x50,4);
     if(kind==0&&open_planets()!=vendor_planets_)vendor(0);
+    if(kind==3&&armor_build_&&(open_planets()!=vendor_planets_||armor_worn()!=vendor_armor_))armor_vendor();
+}
+// The armor vendor, the vendor's menu in mode 3: rows of three words, an icon, the price in bolts and
+// the armor (1 to 4), whose name, description and preview the menu shows. With randomize_armor_vendor
+// they are the slots not bought whose planet the player can go to, each for its armor's own price,
+// with its reward's icon.
+int Runtime::armor_location(int armor)const{
+    if(!enabled_||!options_.value("randomize_armor_vendor",0))return -1;
+    for(auto& row:data_["armor_vendor"])if(row["armor"].get<int>()==armor)return row["location"].get<int>();
+    return -1;
+}
+void Runtime::armor_vendor(){
+    const uint32_t root=memory_address(0x21F240u),list=root+0x140;
+    auto get=[&](uint32_t a){int32_t v;std::memcpy(&v,api_->memory+a,4);return v;};
+    auto put=[&](uint32_t a,int32_t v){std::memcpy(api_->memory+a,&v,4);};
+    if(!enabled_||!options_.value("randomize_armor_vendor",0)){armor_build_();return;}
+    static const int32_t kPrices[5]={0,25000,100000,250000,1000000};
+    const int before=armor_row();
+    armor_build_();
+    int n=0,cursor=-1;
+    for(auto& row:data_["armor_vendor"]){
+        const int armor=row["armor"];
+        if(!location_open(row["location"].get<int>())||!planet_open(row["planet"].get<int>()))continue;
+        if(armor==before)cursor=n;
+        put(list+n*12,reward_models?aprac2_rm_armor_icon(armor):0xEA92+armor);
+        put(list+n*12+4,kPrices[armor]);put(list+n*12+8,armor);++n;
+    }
+    // The rows past the last: empty, as the menu reads the first row's price with none for sale.
+    for(int i=n;i<5;++i)for(int k=0;k<3;++k)put(list+i*12+k*4,0);
+    put(root+0x740,n);
+    put(root+0x80,cursor>=0?cursor:std::clamp(get(root+0x80),0,std::max(0,n-1)));
+    vendor_planets_=open_planets();vendor_armor_=armor_worn();
+    // Another row under the cursor than before: the menu fades its preview out and sets it up again.
+    if(read32(0x1A8BB0)==5&&get(root+0x88)&&armor_row()!=before)put(root+0x90,1);
+}
+// The armor of the armor vendor's row under the cursor while its menu is up, or -1.
+int Runtime::armor_row()const{
+    if(read32(0x1A8BB0)!=5)return -1;
+    const uint32_t root=memory_address(0x21F240u);int32_t kind,cursor,count,row[3];
+    std::memcpy(&kind,api_->memory+root+0x50,4);std::memcpy(&cursor,api_->memory+root+0x80,4);
+    std::memcpy(&count,api_->memory+root+0x740,4);
+    if(kind!=3||cursor<0||cursor>=count||count>128)return -1;
+    std::memcpy(row,api_->memory+root+0x140+cursor*12,sizeof row);
+    return row[1]>0&&row[2]>=1&&row[2]<=4?row[2]:-1;
+}
+// The purchase dialog, each frame it is up (+0x84 its state). Its third state decides: a slot said yes
+// to, with the bolts, is paid and checked here, and the game closes the dialog as for a no: its own
+// yes would put the slot's armor on him and close the menu.
+void Runtime::armor_buy(uint32_t answer,uint32_t unused){
+    const uint32_t root=memory_address(0x21F240u);
+    int32_t state,yes=0;std::memcpy(&state,api_->memory+root+0x84,4);
+    const int armor=armor_row(),location=armor_location(armor);
+    if(state==3&&location>=0&&answer>0&&answer<=0x2000000u-4){
+        std::memcpy(&yes,api_->memory+answer,4);
+        if(yes&&location_open(location)){
+            int32_t price;const int32_t cursor=[&]{int32_t v;std::memcpy(&v,api_->memory+root+0x80,4);return v;}();
+            std::memcpy(&price,api_->memory+root+0x144+cursor*12,4);
+            const int32_t bolts=read32(address("current_bolts"));
+            if(bolts>=price){
+                write32(address("current_bolts"),bolts-price);
+                check(location);
+                armor_vendor();
+                // The purchase's sound, as the game's own (the vendor's 7), where OpenRAC can play it.
+                uint32_t vendor,first,count;std::memcpy(&vendor,api_->memory+root+0x28,4);
+                if(api_->api_minor>=35&&api_->moby_sound_play&&moby_pool(first,count)&&vendor>=first&&(vendor-first)/0x100<count)
+                    api_->moby_sound_play(mod_,static_cast<int>((vendor-first)/0x100),7,0);
+                const int32_t no=0;std::memcpy(api_->memory+answer,&no,4);
+            } // too few: the game says so
+        }
+    }
+    armor_buy_(answer,unused);
+}
+// The player's own armor, 0 to 4: the one saved while the armor vendor's menu shows another on him.
+int Runtime::armor_worn()const{
+    int32_t kind;std::memcpy(&kind,api_->memory+memory_address(0x21F240u)+0x50,4);
+    return read8(read32(0x1A8BB0)==5&&kind==3?0x1AD1C0u:address("current_armor_level"));
+}
+// The armor an Armor Upgrade (progressive_armor) gives now: the one after his, 4 at most.
+int Runtime::next_armor()const{return std::min(4,std::max(armor_worn(),count(402))+1);}
+// The best armor received is worn: its protection at once, its look when the game next loads his
+// textures (a level, or the armor vendor closing, which puts back the armor it opened with).
+void Runtime::wear_armor(int armor){
+    if(armor>4||armor<=armor_worn())return;
+    int32_t kind;std::memcpy(&kind,api_->memory+memory_address(0x21F240u)+0x50,4);
+    const bool menu=read32(0x1A8BB0)==5&&kind==3;
+    write8(address("current_armor_level"),static_cast<uint8_t>(armor));
+    if(menu)write8(0x1AD1C0u,static_cast<uint8_t>(armor));
 }
 int Runtime::vendor_price(){
     if(!enabled_)return price_();
@@ -1891,6 +2019,7 @@ int Runtime::reward_model(int kind,int level,int key){
         case 8:location=mapped("NANOTECH_OFFSET_TO_LOCATION_ID");break;
         case 9:location=key==0?86:key==1?143:-1;break;
         case 10:location=key>=0&&key<3?kParts[key].location:-1;break;
+        case 12:location=armor_location(key);break;
         default:break;
     }
     if(location<0||!location_open(location))return -1;
@@ -1898,6 +2027,8 @@ int Runtime::reward_model(int kind,int level,int key){
     if(it==scouts_.end()||!it->is_object())return -1;
     const int self=identity_.is_object()?identity_.value("slot",0):0;
     if(it->value("player",0)!=self)return APRAC2_RM_OTHER_PLAYER;
+    // An Armor Upgrade: the armor it would give now (items 403 to 406).
+    if(it->value("item",0)==402)return aprac2_rm_ap_item(402+next_armor());
     return aprac2_rm_ap_item(it->value("item",0));
 }
 void Runtime::parts_tick(const openrac_play_status& st){

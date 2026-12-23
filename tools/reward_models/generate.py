@@ -111,7 +111,7 @@ def rainbow(source,output):
     (output/'other-player-bolt.png').write_bytes(png)
 
 
-def armor(source,output,iso,extractor):
+def armors(find_model,output,iso,extractor):
     # Native armor-vendor sequence zero comes from the player's disc. The OpenRAC extractor is
     # a separately installed source tool, not copied into the mod or downloaded by this script.
     if not (extractor/'wads.py').is_file():raise ValueError('--extractor must name OpenRAC/extractor')
@@ -120,16 +120,19 @@ def armor(source,output,iso,extractor):
     from wads import WadDisc,identify
     from level import load_wad_level
     from moby_anim import ratchet_sequences
-    j,_=load(source);rest=[tuple(j['nodes'][i].get('translation',[0,0,0])) for i in j['skins'][0]['joints']]
     with Disc(iso) as disc:
         version=identify(disc)
         if version is None or version.game!='rac2':raise ValueError('--iso must be a supported RAC2 disc')
-        wad=WadDisc(disc,version);level=load_wad_level(wad,next(e for e in wad.levels() if e['id']==1));seq=next(s for s in ratchet_sequences(level) if s[0]=='ratchet_seq_000');pose=packed_pose(seq[1],rest)
-    out=output/'duraplate-armor.glb';result=bake(source,out,False,pose);j,raw=load(out);old=[-1.643554687,0,4.860351562]
-    for mesh in j['meshes']:
-        for p in mesh['primitives']:
-            a=p['attributes'];a['POSITION']=add(j,raw,[[v[k]-result['center'][k]+old[k] for k in range(3)] for v in accessor(j,raw,a['POSITION'])],'VEC3')
-    save(j,raw,out)
+        wad=WadDisc(disc,version);level=load_wad_level(wad,next(e for e in wad.levels() if e['id']==1));seq=next(s for s in ratchet_sequences(level) if s[0]=='ratchet_seq_000')
+    # Ratchet's looks 1 to 4 are his armors, each a class of the extracted levels. Every one is put
+    # where the Duraplate Armor's calibration has it, so the four share its adjustments.
+    for cls,name in [(6001,'tetrafiber'),(6002,'duraplate'),(6003,'electrosteel'),(6004,'carbonox')]:
+        source=find_model(cls);j,_=load(source);rest=[tuple(j['nodes'][i].get('translation',[0,0,0])) for i in j['skins'][0]['joints']];pose=packed_pose(seq[1],rest)
+        out=output/f'{name}-armor.glb';result=bake(source,out,False,pose);j,raw=load(out);old=[-1.643554687,0,4.860351562]
+        for mesh in j['meshes']:
+            for p in mesh['primitives']:
+                a=p['attributes'];a['POSITION']=add(j,raw,[[v[k]-result['center'][k]+old[k] for k in range(3)] for v in accessor(j,raw,a['POSITION'])],'VEC3')
+        save(j,raw,out)
 
 
 def generate(levels,output,iso,extractor):
@@ -165,7 +168,7 @@ def generate(levels,output,iso,extractor):
     rigid(j);remove_box(j,raw);rewrite_images(j,source,output/'apartment-swingshot.glb',levels,output);save(j,raw,output/'apartment-swingshot.glb')
     for cls in [173,195,3696]:pair(find_model(cls),output/f'apartment-boots-{cls}-pair.glb',levels,output)
     rainbow(levels/'level_01/mobys/moby_1134.glb',output)
-    armor(find_model(6002),output,iso,extractor)
+    armors(find_model,output,iso,extractor)
     # Root recipes use game-assets paths. Copy all referenced original textures, including those
     # of the ship's glass and baked pose models, after every recipe has completed.
     for glb in output.glob('*.glb'):

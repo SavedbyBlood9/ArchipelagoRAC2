@@ -16,10 +16,12 @@ uint32_t fixture_address(uint32_t a){
         if(a>=0x133B80&&a<=0x1A7900)return a+0x80;
         if(a>=0x1A7930&&a<=0x1A7C04)return a+0x88;
         if(a>=0x1A8630&&a<=0x1A9020)return a+0xB0;
+        if(a>=0x1AD1C0&&a<=0x1AD263)return a+0x100; // the armor vendor's saved armor and description ids
     }
     if(ntsc2_fixture){
         if(a>=0x1A7930&&a<=0x1A7C04)return a+0x8;
         if(a>=0x215480&&a<=0x258D20)return a-0x80;
+        if(a>=0x1AD1C0&&a<=0x1AD263)return a+0x80;
     }
     return a;
 }
@@ -131,6 +133,17 @@ void original_vendor(int32_t){
     }
     std::memcpy(memory.at(root+0x740),&n,4);
 }
+// The armor vendor's own list: one row, Tetrafiber; and its purchase dialog, which wears the row's armor.
+static int armor_wears=0;
+void original_armor_vendor(){
+    const int32_t row[3]={0xEA93,25000,1},one=1;
+    std::memcpy(memory.at(0x21F240+0x140),row,sizeof row);std::memcpy(memory.at(0x21F240+0x740),&one,4);
+}
+void original_armor_buy(uint32_t answer,uint32_t){
+    int32_t state,yes;std::memcpy(&state,memory.at(0x21F240+0x84),4);std::memcpy(&yes,memory.at(answer),4);
+    int32_t cursor,price;std::memcpy(&cursor,memory.at(0x21F240+0x80),4);std::memcpy(&price,memory.at(0x21F240+0x144)+cursor*12,4);
+    if(state==3&&yes&&*reinterpret_cast<int32_t*>(memory.at(0x1A79F8))>=price)++armor_wears;
+}
 // An OpenRAC without the reward trigger's hook point: asking for it fails the mod, as OpenRAC does.
 static bool trigger_missing=false,hook_refused=false;
 void* hook_entry(const char* name,const char*){
@@ -148,6 +161,8 @@ int hook(openrac_mod*,const char* name,const char*,void* fn,void** original){
     else if(n=="Save_NewGame")*original=(void*)original_newgame;
     else if(n=="Moby_CountKill")*original=(void*)original_kill;
     else if(n=="Vendor_BuildList")*original=(void*)original_vendor;
+    else if(n=="ArmorVendor_BuildList")*original=(void*)original_armor_vendor;
+    else if(n=="ArmorVendor_Buy")*original=(void*)original_armor_buy;
     else if(n=="Vendor_Price")*original=(void*)original_price;
     else if(n=="Weapon_LevelUp")*original=(void*)original_level;
     else if(n=="Race_Win")*original=(void*)original_race;
@@ -294,8 +309,8 @@ int main(int argc,char** argv){
                   {"extend_weapon_progression",1},{"death_link",1},
                   {"enable_bolt_multiplier",1},{"no_kill_reward_degradation",1},{"no_arena_reward_degradation",1},{"no_revisit_reward_change",1},
                   {"free_challenge_selection",1},{"first_person_mode_glitch_in_logic",3},{"extra_arena_challenge_locations",1},
-                  {"randomize_megacorp_vendor",1},{"randomize_gadgetron_vendor",1},
-                  {"openrac",{{"active_locations",{10,11,12,13,14,20,21,22,120,130,32,33,31,40,41,50,51,54,55,61,70,86,90,91,110,111,121,141,143,172,180,181,182,191,300,301,324,331}}}}};
+                  {"randomize_megacorp_vendor",1},{"randomize_gadgetron_vendor",1},{"randomize_armor_vendor",1},
+                  {"openrac",{{"active_locations",{10,11,12,13,14,20,21,22,120,130,32,33,31,40,41,50,51,54,55,61,70,86,90,91,110,111,121,141,143,172,180,181,182,191,300,301,324,331,350,351,352,353}}}}};
     const bool default_options=argc>2&&std::string(argv[2])=="--default-options";
     if(default_options){options["free_challenge_selection"]=0;options["no_revisit_reward_change"]=0;options["no_arena_reward_degradation"]=0;}
     json state={{"connected",true},{"synced",true},{"identity",identity},{"options",options},
@@ -962,6 +977,73 @@ int main(int argc,char** argv){
     game.item_give(22);game.vendor(0);require(word(0x21F240+0x740)==2);
     require(word(0x21F240+0x144+24)==1); // the ammo still listed after the slot
     require(word(0x21F240+0x140)==26); // Ownership did not hide its independent purchase check.
+    {   // The armor vendor: the open planets' slots at their armors' prices, bought as checks.
+        auto put=[&](uint32_t a,int32_t v){std::memcpy(memory.at(a),&v,4);};
+        const std::string kept_metadata=metadata;const uint32_t root=0x21F240,row=root+0x140;
+        int32_t kept[25];std::memcpy(kept,memory.at(0x139948),sizeof kept);
+        const int32_t kept_screen=word(0x1A8BB0),kept_bolts=bolts(),kept_kind=word(root+0x50);
+        int32_t planets[25]={24,9,19};std::memcpy(memory.at(0x139948),planets,sizeof planets);
+        put(0x1A8BB0,5);put(root+0x50,3);put(root+0x80,0);put(root+0x88,1);put(root+0x90,0);
+        auto list=(void(*)())hooks.at("ArmorVendor_BuildList");auto buy=(void(*)(uint32_t,uint32_t))hooks.at("ArmorVendor_Buy");
+        list();require(word(root+0x740)==2); // Dobbo's and Grelbin's
+        require(word(row)==0xEA93&&word(row+4)==25000&&word(row+8)==1);
+        require(word(row+12)==0xEA96&&word(row+16)==1000000&&word(row+20)==4&&word(row+28)==0);
+        // Snivelak's coordinates while it is up: its slot at once, the cursor on the same armor.
+        put(root+0x80,1);planets[3]=16;std::memcpy(memory.at(0x139948),planets,sizeof planets);
+        game.vendor_refresh();require(word(root+0x740)==3&&word(row+16)==250000&&word(root+0x80)==2);
+        put(root+0x80,0);put(0x300000,1);
+        // Too few bolts: nothing bought, and the game never wears the slot's armor.
+        put(0x1A79F8,24999);put(root+0x84,3);buy(0x300000,0);
+        require(!game.journal.checks.count(350)&&bolts()==24999&&armor_wears==0);
+        put(0x300000,0);put(0x1A79F8,30000);buy(0x300000,0);require(!game.journal.checks.count(350)); // no
+        put(0x300000,1);put(root+0x84,2);buy(0x300000,0);require(!game.journal.checks.count(350)); // not yet
+        put(root+0x84,3);buy(0x300000,0);
+        require(game.journal.checks.count(350)&&bolts()==5000&&armor_wears==0&&word(0x300000)==0);
+        require(word(root+0x740)==2&&word(row+8)==3&&word(root+0x90)==1); // its row gone, the next shown
+        require(memory[0x1A7A18]==0); // the slot's armor is not worn
+        put(root+0x84,0);put(root+0x90,0);
+        // The best armor received is worn, and the menu's closing puts that one back.
+        const auto items=state["items"];
+        state["items"].push_back({{"item",405}});game.step(state,status);
+        require(memory[0x1A7A18]==3&&memory[0x1AD1C0]==3);
+        state["items"].push_back({{"item",403}});game.step(state,status);require(memory[0x1A7A18]==3);
+        // The menu's texts for a row: its reward's name for its name and its description; not after it.
+        const auto text=(int32_t(*)(int32_t))hooks.at("Text_ById");
+        put(0x1A8B60+12,0x2344);put(0x1AD250+12,0x2345);put(0x1AD250+4,0x2346);put(root+0x80,0);
+        const auto scouts=state["scouts"];
+        auto says=[&](int32_t id){return std::string(reinterpret_cast<const char*>(memory.data()+static_cast<uint32_t>(text(id))));};
+        const std::string about=says(0x2346);
+        state["scouts"]["352"]={{"item",77},{"location",352},{"player",2},{"item_name","Hookshot"},{"player_name","Friend"}};
+        game.step(state,status);
+        require(says(0x2344)=="Hookshot (Friend)"&&says(0x2345)=="Hookshot (Friend)");
+        state["scouts"]["352"]={{"item",403},{"location",352},{"player",1}};game.step(state,status);
+        require(says(0x2344)=="Tetrafiber Armor"&&says(0x2345)==about);
+        // Armor Upgrades (progressive_armor): each the armor after the one worn, up to Carbonox; one for
+        // sale has the next armor's description.
+        memory[0x1A7A18]=0;memory[0x1AD1C0]=0;
+        state["scouts"]["352"]={{"item",402},{"location",352},{"player",1}};
+        static const char* const kArmors[]={"Tetrafiber","Duraplate","Electrosteel","Carbonox","Carbonox"};
+        for(int k=0;k<5;++k){
+            const int next=std::min(4,k+1);
+            game.step(state,status);
+            for(int i=1;i<=4;++i)put(0x1AD250+i*4,i==3?0x2345:0x2350+i);
+            require(says(0x2344)=="Armor Upgrade");
+            if(next!=3)require(says(0x2345)==says(0x2350+next));
+            state["items"].push_back({{"item",402}});game.step(state,status);
+            require(memory[0x1A7A18]==next&&memory[0x1AD1C0]==next);
+            require(notice_text==std::string("Received Armor Upgrade: ")+kArmors[k]+" Armor");
+        }
+        for(int i=1;i<=4;++i)put(0x1AD250+i*4,0);
+        state["scouts"]["352"]={{"item",403},{"location",352},{"player",1}};put(0x1AD250+12,0x2345);put(0x1AD250+4,0x2346);game.step(state,status);
+        put(root+0x50,0);require(says(0x2344)!="Tetrafiber Armor");put(root+0x50,3); // another vendor's menu
+        state["scouts"]=scouts;put(0x1A8B60+12,0);put(0x1AD250+12,0);put(0x1AD250+4,0);
+        // As it was: the items, the save's data and its words.
+        state["items"]=items;metadata=kept_metadata;memory[0x1A7A18]=0;memory[0x1AD1C0]=0;
+        std::memcpy(memory.at(0x139948),kept,sizeof kept);put(root+0x50,kept_kind);put(root+0x740,0);
+        for(int i=0;i<15;++i)put(row+i*4,0);
+        put(root+0x80,0);put(root+0x88,0);put(0x1A8BB0,kept_screen);put(0x1A79F8,kept_bolts);
+        game.changed_save();game.step(state,status);require(!game.journal.checks.count(350));
+    }
     auto saved=metadata;
     state["items"].push_back({{"item",304}});game.step(state,status);require(bolts()==20000);
     // The "Received ..." line stays three seconds of frames, then goes.

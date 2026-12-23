@@ -12,6 +12,7 @@ class LocationData(NamedTuple):
     checked_flag_address: Optional[Callable[["Addresses"], int]] = None
     enable_if: Optional[Callable[[Dict[str, Any]], bool]] = None
     is_vendor: bool = False
+    no_progression: bool = False  # never holds an item needed to finish
 
 
 """ Oozla """
@@ -455,6 +456,26 @@ BARLOW_GADGETRON_6 = LocationData(
     319, "Barlow: Gadgetron Vendor - Weapon 6",
     checked_flag_address=lambda ram: ram.secondary_inventory + Items.WALLOPER.offset,
     is_vendor=True
+)
+
+""" Armor Vendor (randomize_armor_vendor): a slot for each armor, on the planet that starts selling it. Bought slots
+are the journal's: the game has no flag of its own for them. """
+DOBBO_ARMOR_VENDOR = LocationData(
+    350, "Dobbo: Armor Vendor - Tetrafiber Armor",
+    enable_if=lambda options_dict: options_dict["randomize_armor_vendor"],
+)
+BOLDAN_ARMOR_VENDOR = LocationData(
+    351, "Boldan: Armor Vendor - Duraplate Armor", armor_vendor_rule,
+    enable_if=lambda options_dict: options_dict["randomize_armor_vendor"],
+)
+SNIVELAK_ARMOR_VENDOR = LocationData(
+    352, "Snivelak: Armor Vendor - Electrosteel Armor", armor_vendor_rule,
+    enable_if=lambda options_dict: options_dict["randomize_armor_vendor"],
+)
+GRELBIN_ARMOR_VENDOR = LocationData(
+    353, "Grelbin: Armor Vendor - Carbonox Armor",
+    enable_if=lambda options_dict: options_dict["randomize_armor_vendor"],
+    no_progression=True, # 1,000,000 bolts
 )
 
 # Keep in correct order

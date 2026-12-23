@@ -40,7 +40,7 @@ def get_classification(item: ItemData) -> ItemClassification:
         Items.NANOTECH_BOOST,
     ]:
         return ItemClassification.useful
-    if item in Items.WEAPONS or item in Items.UPGRADES:
+    if item in Items.WEAPONS or item in Items.UPGRADES or item in Items.ARMORS:
         return ItemClassification.useful
 
     return ItemClassification.filler
@@ -160,8 +160,20 @@ def create_upgrades(world: "Rac2World") -> list["Item"]:
     # There are two wrench upgrades, add one more
     upgrades_to_add.append(Items.WRENCH_UPGRADE)
 
-    # Remove the armor upgrade from the pool, as it currently is only for debug purpose
-    # TODO: Remove this line once armor locations get implemented
+    # The armors are Randomize Armor Vendor's (create_armors).
     upgrades_to_add.remove(Items.ARMOR_UPGRADE)
 
     return [world.create_item(upgrade.name) for upgrade in upgrades_to_add]
+
+
+def create_armors(world: "Rac2World") -> list["Item"]:
+    if not world.options.randomize_armor_vendor:
+        return []
+
+    precollected_ids: list[int] = [item.code for item in world.multiworld.precollected_items[world.player]]
+    if world.options.progressive_armor:
+        # An upgrade for each armor, less those the player starts with, as upgrades or by name.
+        armor_ids: list[int] = [armor.item_id for armor in [*Items.ARMORS, Items.ARMOR_UPGRADE]]
+        started: int = sum(code in armor_ids for code in precollected_ids)
+        return [world.create_item(Items.ARMOR_UPGRADE.name) for _ in range(len(Items.ARMORS) - started)]
+    return [world.create_item(armor.name) for armor in Items.ARMORS if armor.item_id not in precollected_ids]

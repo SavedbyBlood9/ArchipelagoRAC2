@@ -56,7 +56,7 @@ class WorldTest(unittest.TestCase):
             for vendors in (False,True):
                 with self.subTest(mode=mode,vendors=vendors):
                     options=dict(starting_weapons=mode, randomize_megacorp_vendor=vendors,
-                                 randomize_gadgetron_vendor=vendors, extra_spaceship_challenge_locations=vendors,
+                                 randomize_gadgetron_vendor=vendors, randomize_armor_vendor=vendors, extra_spaceship_challenge_locations=vendors,
                                  extra_hoverbike_race_locations=vendors, extra_arena_challenge_locations=vendors,
                                  first_person_mode_glitch_in_logic=mode, enable_bolt_multiplier=True,
                                  nanotech_xp_multiplier=20, weapon_xp_multiplier=600)
@@ -66,9 +66,56 @@ class WorldTest(unittest.TestCase):
                     self.assertTrue(multi.can_beat_game())
                     self.assertFalse(multi.get_unfilled_locations())
                     data=multi.worlds[1].fill_slot_data()
-                    self.assertEqual(len(data['openrac']['active_locations']),151 if vendors else 114)
+                    self.assertEqual(len(data['openrac']['active_locations']),155 if vendors else 114)
                     self.assertEqual(data['enable_bolt_multiplier'],1)
                     self.assertEqual(data['nanotech_xp_multiplier'],20)
+
+    def test_armor_vendor(self):
+        # The armors in the pool, a place at each slot, and the 1,000,000 bolt one never progression.
+        armors={'Tetrafiber Armor','Duraplate Armor','Electrosteel Armor','Carbonox Armor'}
+        from BaseClasses import CollectionState
+        for seed in range(12):
+            with self.subTest(seed=seed):
+                multi=setup_multiworld([Rac2World,Rac2World],seed=seed,options=[dict(randomize_armor_vendor=True),{}])
+                multi.seed_name='armor-test'
+                world=multi.worlds[1]
+                names=[item.name for item in multi.itempool if item.player==1]
+                self.assertTrue(all(names.count(a)==1 for a in armors))
+                self.assertFalse(any(item.name in armors for item in multi.itempool if item.player==2))
+                boldan=multi.get_location('Boldan: Armor Vendor - Duraplate Armor',1)
+                state=CollectionState(multi)
+                state.collect(world.create_item('Boldan Coordinates'),True)
+                self.assertFalse(boldan.access_rule(state) and not state.has_any(['Dobbo Coordinates','Grelbin Coordinates'],1))
+                state.collect(world.create_item('Grelbin Coordinates'),True)
+                self.assertTrue(boldan.can_reach(state))
+                distribute_items_restrictive(multi)
+                self.assertTrue(multi.can_beat_game())
+                dear=multi.get_location('Grelbin: Armor Vendor - Carbonox Armor',1)
+                self.assertFalse(dear.item.advancement)
+                data=world.fill_slot_data()
+                self.assertTrue({350,351,352,353}<=set(data['openrac']['active_locations']))
+                self.assertFalse({350,351,352,353}&set(multi.worlds[2].fill_slot_data()['openrac']['active_locations']))
+
+    def test_progressive_armor(self):
+        # Four Armor Upgrades in place of the armors, less those started with; nothing without the vendor's option.
+        armors={'Tetrafiber Armor','Duraplate Armor','Electrosteel Armor','Carbonox Armor'}
+        for options,start,upgrades in ((dict(randomize_armor_vendor=True,progressive_armor=True),{},4),
+                                       (dict(randomize_armor_vendor=True,progressive_armor=True),{'Armor Upgrade':1,'Duraplate Armor':1},2),
+                                       (dict(progressive_armor=True),{},0)):
+            for seed in range(4):
+                with self.subTest(options=options,start=start,seed=seed):
+                    multi=setup_multiworld(Rac2World,('generate_early',),seed,options=options)
+                    for name,n in start.items():
+                        for _ in range(n):multi.push_precollected(multi.worlds[1].create_item(name))
+                    for step in gen_steps[1:]:call_all(multi,step)
+                    multi.seed_name='armor-test'
+                    names=[item.name for item in multi.itempool]
+                    self.assertEqual(names.count('Armor Upgrade'),upgrades)
+                    self.assertFalse(armors&set(names))
+                    distribute_items_restrictive(multi)
+                    self.assertTrue(multi.can_beat_game())
+                    self.assertFalse(multi.get_unfilled_locations())
+                    self.assertEqual(multi.worlds[1].fill_slot_data()['progressive_armor'],1)
 
     def test_snivelak_rescue_angela_glitch_levels(self):
         # With the first-person glitch in logic from easy up, Rescue Angela needs only the
