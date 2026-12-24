@@ -266,17 +266,24 @@ void Runtime::changed_save(){
 // game writes it as the tutorial starts): step() binds it as fresh, the clock buffer stamped or not.
 void Runtime::new_game(){new_game_();enabled_=false;error_=false;journal=Journal{};fresh_=false;loads_=~0u;}
 void Runtime::play_query(openrac_play_query& query){
-    if(!enabled_||query.size<sizeof(openrac_play_query))return;
+    if(query.size<sizeof(openrac_play_query))return;
+    if(query.kind==OPENRAC_PLAY_QUERY_REVISIT_BOLTS||query.kind==OPENRAC_PLAY_QUERY_REVISIT_XP){
+        // Asked as the level loads: of a save just loaded, before its first tick in play binds it, so
+        // the room's own option and slot are looked at then (step keeps them).
+        const bool on=enabled_?options_.value("no_revisit_reward_change",0)!=0
+            :!error_&&waiting_revisit_&&journal.initialized&&journal.identity==waiting_identity_;
+        // The first visit's. An enemy only there on revisits has none (42: Barlow's, Notak's and
+        // Todano's), and keeps its own.
+        if(on&&query.alternate>0)query.value=query.alternate;
+        return;
+    }
+    if(!enabled_)return;
     switch(query.kind){
     case OPENRAC_PLAY_QUERY_CHALLENGE_AVAILABLE:
         if(options_.value("free_challenge_selection",0))query.value=1;
         break;
     case OPENRAC_PLAY_QUERY_ITEM_RESPAWN:
         query.value=0; // Received equipment cannot trigger a vanilla return/spawn branch.
-        break;
-    case OPENRAC_PLAY_QUERY_REVISIT_BOLTS:
-    case OPENRAC_PLAY_QUERY_REVISIT_XP:
-        if(options_.value("no_revisit_reward_change",0))query.value=query.alternate;
         break;
     case OPENRAC_PLAY_QUERY_MENU_TEXT:
     case OPENRAC_PLAY_QUERY_MENU_DATA:
@@ -1914,6 +1921,10 @@ void Runtime::step(const json& state,const openrac_play_status& st){
                 status("ArchipelagoRAC2: offline; collected checks retained for reconnection");
             }
             return;
+        }
+        if(!enabled_){ // for the level of the save loaded next (play_query)
+            waiting_identity_=state.value("identity",json());
+            waiting_revisit_=state.value("options",json::object()).value("no_revisit_reward_change",0)!=0;
         }
         // An unreceived Lancer or Gravity Bomb in his hand (a new game puts the Lancer there, a save
         // keeps it): the wrench instead, a level loading too. A level loads the owned weapons' models
