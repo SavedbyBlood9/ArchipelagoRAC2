@@ -213,17 +213,17 @@ void Runtime::install(){
     if(boldan_any_hour&&(api_->api_minor<21||!api_->hook_entry||api_->hook_entry("Moby_BoldanClock_Update","void(u32)"))
        &&api_->hook(mod_,"Moby_BoldanClock_Update","void(u32)",(void*)hook_boldan_clock,(void**)&boldan_clock_)!=OPENRAC_HOOK_OK)
         boldan_clock_=nullptr;
-    // The texts of what a location gives (Text_ById): optional, asked of hook_entry first.
+    // The texts of what a location gives, and the Mystics' offer (Text_ById): optional, asked of hook_entry first.
     text_=nullptr;text_game_=nullptr;
-    if(show_rewards&&(api_->api_minor<21||!api_->hook_entry||api_->hook_entry("Text_ById","i32(i32)"))
+    if((api_->api_minor<21||!api_->hook_entry||api_->hook_entry("Text_ById","i32(i32)"))
        &&api_->hook(mod_,"Text_ById","i32(i32)",(void*)hook_text,(void**)&text_)==OPENRAC_HOOK_OK&&api_->function){
         const std::string v=api_->version?api_->version:"ntsc";
         text_game_=reinterpret_cast<int32_t(*)(int32_t)>(api_->function(
             v=="pal"?"func_002898E8":v=="ntsc2"?"func_002899F8":"func_00288FB8"));
     }else text_=nullptr;
-    // The arenas' prize (Arena_Prize), for the item in the menu: optional.
+    // The arenas' prize (Arena_Prize), for the item in the menu and challenge_mode_bolt_rewards: optional.
     arena_prize_=nullptr;
-    if(text_&&(api_->api_minor<21||!api_->hook_entry||api_->hook_entry("Arena_Prize","i32(i32)"))
+    if((api_->api_minor<21||!api_->hook_entry||api_->hook_entry("Arena_Prize","i32(i32)"))
        &&api_->hook(mod_,"Arena_Prize","i32(i32)",(void*)hook_arena_prize,(void**)&arena_prize_)!=OPENRAC_HOOK_OK)
         arena_prize_=nullptr;
     // The reward models (reward_models.h): optional; without model rendering or the vendor hooks the
@@ -676,7 +676,7 @@ void Runtime::prize_cut(uint32_t first,uint32_t second){
 // prize is asked at a win too, where the count is the game's to add to: only one asked right after those
 // two texts is the menu's.
 int32_t Runtime::arena_prize(int32_t challenge){
-    const int32_t bolts=arena_prize_(challenge);
+    const int32_t bolts=arena_prize_(challenge)*(prizes_raised()?10:1);
     const bool menu=arena_words_==2;arena_words_=0;
     const int location=arena_location(challenge);
     if(!menu||!enabled_||!api_->relocate_level_data||!options_.value("extra_arena_challenge_locations",0)
@@ -764,6 +764,8 @@ int32_t Runtime::text(int32_t id){
     if(arena_cut_)prize_uncut();
     const int box=arena_box_;arena_box_=-1;arena_win_back();
     if(!enabled_||(id>=0x7F10&&id<0x7F18))return text_(id);
+    if(const int32_t offer=crystal_offer(id))return offer;
+    if(!show_rewards)return text_(id);
     const std::string v=api_->version?api_->version:"ntsc";
     const TextDisc* disc=nullptr;for(const auto& d:kTextDiscs)if(v==d.version)disc=&d;
     arena_words_=disc&&id==disc->arena_footer+5?1:arena_words_==1?2:0;
@@ -1580,7 +1582,71 @@ void Runtime::initialize(){
     checkpoint();
     if(level_!=24)api_->play_travel(mod_,24);
 }
+// challenge_mode_bolt_rewards: the game pays an arena challenge, a hoverbike race and a spaceship
+// challenge ten times its prize while its challenge mode flag (0x1A7A0A) is on, and shows that in their
+// menus. The flag does more than that, so the prizes themselves are raised, while it is off.
+bool Runtime::prizes_raised()const{
+    return enabled_&&options_.value("challenge_mode_bolt_rewards",0)!=0&&read8(0x1A7A0Au)==0;
+}
+// The races' and ships' prizes are tables in their levels' data, on USA v1.01, PAL and USA v2.00: the
+// first win's, the second's and the later ones' for each challenge, the challenges `stride` bytes apart.
+// The game's values are known, so a level begun again is not raised twice, and any other table is left.
+void Runtime::raise_prizes(){
+    struct Table{int level;std::array<uint32_t,3> at;uint32_t stride;std::vector<std::array<int32_t,3>> prizes;};
+    static const std::vector<Table> tables={
+        {4,{0x2C63C8,0x2C6248,0x2C64C8},64,{{0,250,250},{2000,750,250},{3000,1000,350},{4000,1200,400},{6000,2000,750}}},
+        {11,{0x2B6D48,0x2B6BC8,0x2B6E48},64,{{0,400,400},{4000,1200,400},{5000,1750,600},{6000,2000,750},{8000,2750,900}}},
+        {5,{0x1B13F8,0x1B1408,0x1B1398},12,{{0,1675,550},{5500,1825,600},{6500,2150,700},{8000,2650,875}}},
+        {10,{0x1B1448,0x1B1458,0x1B13E8},12,{{0,2900,900},{9000,3000,1000},{10000,3250,1100},{11000,3650,1200}}},
+        {15,{0x1B15D8,0x1B15E8,0x1B1588},12,{{0,6500,2250},{25000,8250,2750},{30000,10000,3250},{35000,11750,3750}}}};
+    if(!options_.value("challenge_mode_bolt_rewards",0)||!api_->relocate_level_data)return;
+    const std::string v=api_->version?api_->version:"ntsc";
+    for(const auto& table:tables){
+        if(table.level!=level_)continue;
+        uint8_t* base=api_->memory+api_->relocate_level_data(level_,table.at[v=="pal"?1:v=="ntsc2"?2:0]);
+        for(std::size_t i=0;i<table.prizes.size();++i){
+            std::array<int32_t,3> now;std::memcpy(now.data(),base+i*table.stride,12);
+            for(int n=0;n<3;++n)if(now[n]!=table.prizes[i][n]&&now[n]!=table.prizes[i][n]*10){
+                status("ArchipelagoRAC2: Challenge Mode Bolt Rewards: this level's prizes are not the game's, and are left as they are");
+                return;}
+        }
+        for(std::size_t i=0;i<table.prizes.size();++i){
+            auto prize=table.prizes[i];
+            if(prizes_raised())for(auto& bolts:prize)bolts*=10;
+            std::memcpy(base+i*table.stride,prize.data(),12);
+        }
+    }
+}
+// Tabora's and Grelbin's Mystics (class 0xE3E) buy every crystal or moonstone had, 1,000 bolts each, ten
+// times that in challenge mode. Their update has no hook of its own: a sale is the count (16 bits, 0x22
+// past the bolts on the three discs) gone to 0 as the bolts rise by its price, between two frames of
+// play, and the rest is paid then.
+void Runtime::crystal_sale(const openrac_play_status& st){
+    const bool here=prizes_raised()&&(st.level==8||st.level==19);
+    const uint32_t at=address("current_bolts");
+    const int crystals=static_cast<int16_t>(read8(at+0x22)|read8(at+0x23)<<8);
+    int32_t bolts=read32(at);
+    const int64_t price=int64_t(sale_crystals_)*1000;
+    if(here&&sale_crystals_>0&&crystals==0&&st.loads==sale_loads_&&int64_t(bolts)-sale_bolts_>=price){
+        bolts=static_cast<int32_t>(std::min<int64_t>(bolts+price*9,0x7FFFFFFF));
+        write32(at,bolts);
+    }
+    sale_crystals_=here&&st.phase==OPENRAC_PLAY_PLAYING?crystals:0;sale_bolts_=bolts;sale_loads_=st.loads;
+}
+// Their offer ("Trade %d crystals for %d bolts.", the bolts last in every language) with a 0 after the
+// bolts; 0 for any other text.
+int32_t Runtime::crystal_offer(int32_t id){
+    const std::string v=api_->version?api_->version:"ntsc";
+    if(id!=(v=="ntsc"?0x2797:0x12E9)||(level_!=8&&level_!=19)||!prizes_raised())return 0;
+    const int32_t at=text_(id);
+    if(!at)return 0;
+    std::string line=reinterpret_cast<const char*>(api_->memory+static_cast<uint32_t>(at));
+    const std::size_t number=line.rfind("%d");
+    if(number==std::string::npos)return 0;
+    return text_put(line.insert(number+2,"0"));
+}
 void Runtime::apply_options(){
+    raise_prizes();
     if(options_.value("skip_wupash_nebula",0))write8(address("wupash_complete_flag"),1);
     write8(address("easy_cutscene_skip"),1);
     for(auto& row:data_["addresses"]["cutscene_flags"]){uint32_t a=row[0];write8(a,read8(a)|row[1].get<int>());}
@@ -2230,7 +2296,7 @@ void Runtime::step(const json& state,const openrac_play_status& st){
             for(int i=0;i<8;++i){int32_t slot=read32(address("quickselect")+i*4);
                 if((slot==30&&!count(115))||(slot==42&&!count(120)))write32(address("quickselect")+i*4,0);}
         }
-        joba_locks(st);item_puzzles(st);clank_skip(st);endako_apartment(st);endako_clank_end(st);thief_trip(st);raritanium_tick(st);
+        joba_locks(st);item_puzzles(st);clank_skip(st);endako_apartment(st);endako_clank_end(st);thief_trip(st);raritanium_tick(st);crystal_sale(st);
         if(shack_pending_){shack_pending_=false;if(st.phase==OPENRAC_PLAY_PLAYING&&st.level!=24)api_->play_travel(mod_,24);}
         if(frames_%120==0)publish();
     }catch(const std::exception& e){fault(e.what());throw;}
