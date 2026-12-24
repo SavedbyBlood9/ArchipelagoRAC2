@@ -188,8 +188,8 @@ def render(Items, Planets):
             other = []
             if ': Armor Vendor' in loc.name:
                 other.append('Armor vendor slot')
-                if loc.no_progression:
-                    other.append('Never holds a progression item')
+                if loc.very_expensive:
+                    other.append('Holds a progression item only with Exclude Very Expensive Items off')
             elif loc.enable_if is not None:
                 other.append('Extra hoverbike race' if 'Hoverbike Race' in loc.name
                              else 'Extra arena challenge' if ': Arena ' in loc.name else 'Extra spaceship challenge')

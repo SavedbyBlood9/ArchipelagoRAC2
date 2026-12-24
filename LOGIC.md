@@ -264,7 +264,7 @@ Reaching Aranos Prison also needs Gravity Boots, Levitator and Infiltrator, on t
 | Grelbin: Ice Plains - Platinum Bolt | Glider, Infiltrator | — | — | — | — |
 | Grelbin: Underwater Tunnel - Platinum Bolt | Hypnomatic | — | — | — | — |
 | Grelbin: Yeti Cave - Platinum Bolt | Glider, Hypnomatic, Infiltrator | — | — | — | — |
-| Grelbin: Armor Vendor - Carbonox Armor | — | — | — | — | Armor vendor slot; Never holds a progression item |
+| Grelbin: Armor Vendor - Carbonox Armor | — | — | — | — | Armor vendor slot; Holds a progression item only with Exclude Very Expensive Items off |
 
 ## Yeedil
 

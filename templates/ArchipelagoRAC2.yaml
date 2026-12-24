@@ -61,7 +61,7 @@ Ratchet & Clank 2:
   # Randomize what items appear at the armor vendors, and add the four armors to the item pool. The best armor you
   # have received is worn. Each of the four slots is for sale at every armor vendor once you have the coordinates of
   # the planet that starts selling it (Dobbo, Boldan, Snivelak and Grelbin), for the armor's own price. The 1,000,000
-  # bolt slot never holds an item needed to finish the game.
+  # bolt slot holds an item needed to finish the game only with exclude_very_expensive_items off.
   randomize_armor_vendor: false
 
   # With randomize_armor_vendor: the item pool has four Armor Upgrades in place of the four armors. Each one gives you
@@ -70,6 +70,7 @@ Ratchet & Clank 2:
 
   # Exclude RYNO II and Zodiac from the randomization leaving them at their vanilla locations.
   # This will only take effect if the corresponding vendors are randomized.
+  # With randomize_armor_vendor, it also keeps items needed to finish the game out of the 1,000,000 bolt armor slot.
   exclude_very_expensive_items: true
 
   # Skips the Wupash Nebula ship section that appears when first traveling to Maktar Nebula.
