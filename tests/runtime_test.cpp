@@ -468,6 +468,19 @@ int main(int argc,char** argv){
         memory[0x1A7AF8+39]=0;game.journal.checks.erase(40);
         raw[kMobys+2*0x100+0x20]=0;std::memcpy(raw+table,keep,12);
     }
+    {   // Oozla's Dynamo pickup: the scene that lets Ratchet move again plays though the Dynamo is owned
+        // (the hint controller's +0x3C 0 as the item is given); not before that, nor by another moby.
+        uint8_t* raw=memory.data();const uint32_t me=kMobys+5*0x100,controller=kMobys+9*0x100,pvars=0x2D1000,cvars=0x2D0000;
+        const auto put=[&](uint32_t a,uint32_t v){std::memcpy(raw+a,&v,4);};
+        const auto oclass=[&](int16_t c){std::memcpy(raw+controller+0xAA,&c,2);};
+        void(*nothing)(uint32_t)=[](uint32_t){};
+        const auto scene=[&](uint8_t state){put(cvars+0x3C,1);raw[me+0x20]=state;game.giver(nothing,me,{36},false,11);return word(cvars+0x3C)==0;};
+        put(me+0x68,pvars);put(pvars+0xC,9);put(controller+0x68,cvars);oclass(3107);
+        require(!scene(1)&&scene(2)); // waiting for him; got
+        oclass(500);require(!scene(2)); // not the controller
+        oclass(3107);put(pvars+0xC,0xFFFFFFFFu);require(!scene(2)); // none named
+        raw[me+0x20]=0;oclass(0);
+    }
     {   // Boldan Nanotech at any hour: on, the boost the clock hides on an odd hour shown again on
         // Boldan; off (the default), the game's own. A moby array of four: the clock, its hands, the boost.
         uint8_t* raw=memory.data();

@@ -64,7 +64,7 @@ void save_changed(void*){current->changed_save();}
 void gameplay_query(void*,openrac_play_query* query){if(query)protect([&]{current->play_query(*query);});}
 struct Giver {const char* name; std::vector<int> items; bool parts; void(*original)(uint32_t)=nullptr; int mode=0; const char* signature="void(u32)";};
 Giver givers[]={
-    {"Moby_DynamoPickup_Update",{36},false}, {"Moby_TractorBeamSeller_Update",{46},false},
+    {"Moby_DynamoPickup_Update",{36},false,nullptr,11}, {"Moby_TractorBeamSeller_Update",{46},false},
     {"Moby_BoxBreakerPickup_Update",{50},false}, {"Moby_ThermanatorSeller_Update",{39},false,nullptr,10},
     {"Moby_ThermanatorArea_Update",{},false}, // the player's own Thermanator, as the elevator has it
     {"Moby_SwingshotArea_Update",{13,20},false}, // Clank's apartment: the Swingshot, the Grindboots
@@ -297,9 +297,27 @@ void Runtime::play_query(openrac_play_query& query){
 int Runtime::count(int item)const{return static_cast<int>(std::count(journal.applied.begin(),journal.applied.end(),item));}
 void Runtime::view(uint32_t addr,uint8_t shown,int location){views_.push_back({addr,read8(addr),shown,location});write8(addr,shown);}
 void Runtime::restore_views(std::size_t base){for(auto i=views_.size();i>base;--i)write8(views_[i-1].address,views_[i-1].real);views_.resize(base);}
+// Oozla's Dynamo pickup locks Ratchet (his state 0x6F) as it gives the item, then starts the scene that
+// shows how the Dynamo is used, whose end is all that lets him move again. It starts it only while the
+// hint controller's (class 3107, the moby its pvars' +0xC names) +0x3C is 0: the controller sets it at
+// a level's start when the Dynamo is owned or its hint was seen, since the game has no pickup then.
+// Here the pickup is there all the same, and left him unable to move. So it is 0 while the item is
+// being given (the pickup's state 2), and the scene plays.
+void Runtime::dynamo_scene_ready(uint32_t pickup){
+    if(!moby_base_||moby_base_loads_!=loads_||api_->memory[pickup+0x20]!=2)return;
+    auto u32=[&](uint32_t a){uint32_t v;std::memcpy(&v,api_->memory+a,4);return v;};
+    const uint32_t vars=u32(pickup+0x68);
+    const int32_t index=vars?static_cast<int32_t>(u32(vars+0xC)):-1;
+    if(index<0||index>=0x1000)return;
+    const uint32_t controller=moby_base_+static_cast<uint32_t>(index)*0x100;
+    int16_t oclass;std::memcpy(&oclass,api_->memory+controller+0xAA,2);
+    const uint32_t shown=u32(controller+0x68);
+    if(oclass==3107&&shown)std::memset(api_->memory+shown+0x3C,0,4);
+}
 void Runtime::giver(void(*original)(uint32_t),uint32_t moby,const std::vector<int>& items,bool parts,int mode){
     if(api_->moby_slot_of){const int slot=api_->moby_slot_of(moby);if(slot>=0){moby_base_=moby-static_cast<uint32_t>(slot)*0x100;moby_base_loads_=loads_;}}
     if(!enabled_){original(moby);return;}
+    if(mode==11)dynamo_scene_ready(moby);
     auto base=views_.size();
     for(int item:items){auto found=item_locations_.find(item);if(found!=item_locations_.end())view(address("inventory")+item,journal.checks.count(found->second)?1:0,found->second);}
     if(parts){int n=std::min(3,count(303));for(const char* key:{"hypnomatic_part1","hypnomatic_part2","hypnomatic_part3"})view(address(key),n-->0?1:0);}
