@@ -55,6 +55,7 @@ void original_level(int32_t item){memory[0x139568+item]+=1;}
 // The checks' hook points (check_hooks.cpp), as the game counts each.
 void original_race(int32_t course){memory[0x1395B8+0x4D+course]+=1;}
 void original_arena(uint32_t,int32_t){}
+int32_t original_arena_prize(int32_t challenge){return 1000+challenge;}
 void original_crystal(uint32_t){int32_t n;std::memcpy(&n,memory.at(0x1A79F8+4),4);++n;std::memcpy(memory.at(0x1A79F8+4),&n,4);}
 void original_mod_buy(uint32_t){memory[0x1A79F8+0x88+12]|=1u<<2;}
 void original_ship_buy(uint32_t,uint32_t){int32_t n;std::memcpy(&n,memory.at(0x1A79F8+4),4);n-=5;std::memcpy(memory.at(0x1A79F8+4),&n,4);}
@@ -151,6 +152,7 @@ int hook(openrac_mod*,const char* name,const char*,void* fn,void** original){
     else if(n=="Weapon_LevelUp")*original=(void*)original_level;
     else if(n=="Race_Win")*original=(void*)original_race;
     else if(n=="Arena_MaktarWin"||n=="Arena_JobaWin")*original=(void*)original_arena;
+    else if(n=="Arena_Prize")*original=(void*)original_arena_prize;
     else if(n=="Moby_CrystalPickup_Update")*original=(void*)original_crystal;
     else if(n=="ModVendor_Buy")*original=(void*)original_mod_buy;
     else if(n=="ShipVendor_Buy")*original=(void*)original_ship_buy;
@@ -290,12 +292,12 @@ int main(int argc,char** argv){
     json identity={{"seed","seed"},{"team",0},{"slot",1}};
     json options={{"skip_wupash_nebula",1},{"nanotech_xp_multiplier",600},{"weapon_xp_multiplier",30},
                   {"extend_weapon_progression",1},{"death_link",1},
-                  {"enable_bolt_multiplier",1},{"no_kill_reward_degradation",1},{"no_revisit_reward_change",1},
-                  {"free_challenge_selection",1},{"first_person_mode_glitch_in_logic",3},
+                  {"enable_bolt_multiplier",1},{"no_kill_reward_degradation",1},{"no_arena_reward_degradation",1},{"no_revisit_reward_change",1},
+                  {"free_challenge_selection",1},{"first_person_mode_glitch_in_logic",3},{"extra_arena_challenge_locations",1},
                   {"randomize_megacorp_vendor",1},{"randomize_gadgetron_vendor",1},
-                  {"openrac",{{"active_locations",{10,11,12,13,14,20,21,22,120,130,32,33,31,40,50,51,54,55,61,70,86,90,91,110,111,121,141,143,172,180,181,182,191,300,301}}}}};
+                  {"openrac",{{"active_locations",{10,11,12,13,14,20,21,22,120,130,32,33,31,40,41,50,51,54,55,61,70,86,90,91,110,111,121,141,143,172,180,181,182,191,300,301,324,331}}}}};
     const bool default_options=argc>2&&std::string(argv[2])=="--default-options";
-    if(default_options){options["free_challenge_selection"]=0;options["no_revisit_reward_change"]=0;}
+    if(default_options){options["free_challenge_selection"]=0;options["no_revisit_reward_change"]=0;options["no_arena_reward_degradation"]=0;}
     json state={{"connected",true},{"synced",true},{"identity",identity},{"options",options},
                 {"items",json::array({{{"item",10}},{{"item",304}},{{"item",301}},{{"item",302}},{{"item",303}},{{"item",401}}})}};
     openrac_play_status status{};status.size=sizeof status;status.level=24;status.phase=OPENRAC_PLAY_PLAYING;status.loads=1;
@@ -308,7 +310,9 @@ int main(int argc,char** argv){
     game.changed_save();
     status.level=0;game.step(state,status);require(game.active());status.level=24;require(memory[0x1A7AF8+36]==1);require(bolts()==10000);
     if(default_options){
-        require(decision(OPENRAC_PLAY_QUERY_CHALLENGE_AVAILABLE,0,1)==0);
+        // Extra Arena Challenge Locations alone: the arenas' (index 0), not the races' or ships'.
+        require(decision(OPENRAC_PLAY_QUERY_CHALLENGE_AVAILABLE,0,1,0)==1);
+        require(decision(OPENRAC_PLAY_QUERY_CHALLENGE_AVAILABLE,0,1,1)==0&&decision(OPENRAC_PLAY_QUERY_CHALLENGE_AVAILABLE,0,1,2)==0);
         require(decision(OPENRAC_PLAY_QUERY_CHALLENGE_AVAILABLE,1,1)==1);
         require(decision(OPENRAC_PLAY_QUERY_REVISIT_BOLTS,50,500)==50);
         require(decision(OPENRAC_PLAY_QUERY_REVISIT_XP,10,100)==10);
@@ -406,6 +410,14 @@ int main(int argc,char** argv){
         game.step(state,status);memory[0x1A7BC8+14]=1;game.step(state,status);require(memory[0x1A7BC8+14]==1); // over
         game.journal.checks.insert(130);status.loads=601;game.step(state,status);require(memory[0x1A7BC8+14]==1);
         game.journal.checks.erase(130);memory[0x1A7BC8+14]=0;status.loads=1;
+        // Barlow's first hoverbike race: its scene's trigger is a copy too (Feltzin, 5, off the map as
+        // Barlow loads); the race won (its win count) checks location 41 without the scene.
+        require(!game.journal.checks.count(41));
+        memory[0x1A7BC8+5]=1;status.level=4;status.loads=700;game.step(state,status);
+        require(memory[0x1A7BC8+5]==0&&!game.journal.checks.count(41));
+        memory[0x1395B8+0x4D]=1;game.step(state,status);require(game.journal.checks.count(41)&&!game.journal.checks.count(320));
+        memory[0x1A7BC8+5]=1;status.loads=701;game.step(state,status);require(memory[0x1A7BC8+5]==1);
+        memory[0x1395B8+0x4D]=0;game.journal.checks.erase(41);memory[0x1A7BC8+5]=0;status.loads=1;
         std::memcpy(memory.at(table),keep,12);std::memset(memory.at(first),0,0x200);at(0,0,0);
     }
     status.level=24;game.step(state,status);
@@ -445,6 +457,12 @@ int main(int argc,char** argv){
 
     game.count_kill(0,0);require(kill_flag==1&&memory[0x1A7A0A]==0);
     for(int i=0;i<32;++i)require(memory[0x1A8678+i]==100); // the kill scale tables
+    // Remove Arena Rewards Degradation: the arenas' experience caps (the 20 shorts after them), none
+    // a challenge's kills pass; without it, the game's.
+    for(int i=0;i<20;++i)require(default_options?memory[0x1A8698+2*i]==0&&memory[0x1A8698+2*i+1]==0
+                                               :memory[0x1A8698+2*i]==0xFF&&memory[0x1A8698+2*i+1]==0x7F);
+    // Their base with it: the planet's other enemies' experience; the short after (an arena kill's bolts) is left alone.
+    for(int i=0;i<20;++i)require(memory[0x1A86C0+2*i]+256*memory[0x1A86C1+2*i]==(default_options||i==19?0:i<10?143:i==14||i>=17?172:386));
     for(int i=0;i<32;++i)require(memory[0x1A8858+i]==0);   // not APRac2's disc offset made RAM
     // Barlow's elevator: up while the Thermanator is the player's, down while it is not, though the
     // inventor's location was checked. The level's moby array from the disc's moby table (as in the
@@ -814,11 +832,54 @@ int main(int argc,char** argv){
             const uint32_t joba_index=d.index==0x1B0904?0x1B0894:d.index==0x1B0934?0x1B08C4:0x1B0844;
             char* unknown=reinterpret_cast<char*>(memory.data())+(d.index==0x1B0904?0x1B08E0:d.index==0x1B0934?0x1B0910:0x1B0890);
             std::memcpy(unknown,"%s ?",5);
+            char* bolts=reinterpret_cast<char*>(memory.data())+joba_index+0x3C; // its format with bolts
+            std::memcpy(bolts,"%s %d %s",9);
             status.level=11;game.step(state,status);int32_t first=0,second=1;
             std::memcpy(memory.data()+d.index,&second,4);std::memcpy(memory.data()+joba_index,&first,4);
             require(text_at(text(d.race))==hex(d.race)+" Hookshot (Friend)"&&std::strcmp(unknown,"%s")==0);
             game.step(state,status);require(std::strcmp(unknown,"%s ?")==0);
             std::memcpy(memory.data()+joba_index,&second,4);require(text_at(text(d.race))==hex(d.race)&&std::strcmp(unknown,"%s ?")==0);
+            // Joba's second race (extra_hoverbike_race_locations, location 324): its item, the bolts it
+            // pays cut while the line is drawn and back the next tick; checked, the game's own line.
+            state["scouts"]["324"]={{"item",77},{"location",324},{"player",2},{"item_name","Hookshot"},{"player_name","Friend"}};
+            game.step(state,status);
+            require(text_at(text(d.race))==hex(d.race)+" Hookshot (Friend)"&&std::strcmp(bolts,"%s")==0);
+            text(1);require(std::strcmp(bolts,"%s")==0); // the bolts' word, before the menu makes the line
+            game.step(state,status);require(std::strcmp(bolts,"%s %d %s")==0&&std::strcmp(unknown,"%s ?")==0);
+            game.journal.checks.insert(324);require(text_at(text(d.race))==hex(d.race));
+            game.journal.checks.erase(324);state["scouts"].erase("324");
+            // Maktar's arena (extra_arena_challenge_locations): the menu fetches "Prize:" (the footer + 5)
+            // and the bolts' word, asks its challenge's prize (Arena_Prize), then, for a win count that is
+            // not 0, "Times won" (the footer - 1): challenge 2, location 331, its item in that box, the
+            // count 1 until then, the line's format cut until the next text. The prize's line: the game's.
+            {const int32_t prize_word=d.index==0x1B0904?0x2F44:d.index==0x1B0934?0xE69:0x2DDA,times_word=prize_word-6;
+             auto arena_prize=(int32_t(*)(int32_t))hooks.at("Arena_Prize");
+             state["scouts"]["331"]={{"item",77},{"location",331},{"player",2},{"item_name","Bow"},{"player_name","Friend"}};
+             status.level=2;game.step(state,status);
+             uint8_t& won=memory[1283562];won=0;
+             char* times=reinterpret_cast<char*>(memory.data()+(d.index==0x1B0934?0x1B1398:0x1B1328));
+             std::memcpy(times,"%s %d",6);
+             const auto ask=[&](int challenge){const std::string word=text_at(text(prize_word));text(1);
+                 require(word==hex(prize_word)&&arena_prize(challenge)==1000+challenge);};
+             const auto box=[&]{return text_at(text(times_word));};
+             ask(2);require(won==1&&std::strcmp(times,"%s %d")==0);
+             require(box()=="Bow (Friend)"&&won==0&&std::strcmp(times,"%s")==0);
+             text(1);require(std::strcmp(times,"%s %d")==0);
+             require(arena_prize(2)==1002&&won==0); // asked at a win: the count is the game's
+             ask(2);game.step(state,status);require(won==0&&box()==hex(times_word)); // no box drawn
+             ask(1);require(won==0&&box()==hex(times_word)); // no item known: the game's
+             ask(0);require(won==0&&box()==hex(times_word)); // the story's
+             // Too long for the box: it waits, scrolls to its end, waits and begins again.
+             state["scouts"]["331"]["item_name"]="Progressive Master Sword";
+             const std::string full="Progressive Master Sword (Friend)";
+             const auto after=[&](int ticks){std::string seen;for(int i=0;i<ticks;++i){game.step(state,status);ask(2);seen=box();}return seen;};
+             for(int i=0;i<4;++i)game.step(state,status); // away from the menu
+             require(after(1)==full.substr(0,16)&&after(74)==full.substr(0,16)&&after(1)==full.substr(1,16));
+             require(after(10)==full.substr(2,16)&&after(160)==full.substr(full.size()-16)&&after(75)==full.substr(0,16));
+             // Won and checked: the game's boxes.
+             won=1;game.step(state,status);require(game.journal.checks.count(331));
+             ask(2);require(won==1&&box()==hex(times_word)&&std::strcmp(times,"%s %d")==0);
+             won=0;game.journal.checks.erase(331);state["scouts"].erase("331");status.level=11;game.step(state,status);}
             std::memcpy(memory.data()+d.index,&first,4);std::memcpy(memory.data()+joba_index,&first,4);std::memset(unknown,0,5);
         }
         {   // A coordinates location (Oozla's Maktar Nebula coordinates, location 11), checked: the game's

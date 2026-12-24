@@ -12,7 +12,7 @@ The First Person Mode Glitch In Logic option (No Glitches, Easy, Medium, Hard; N
 
 *Jump* means one of Heli-Pack or Thruster-Pack.
 
-Goal: Yeedil: Defeat Mutated Protopet, which holds the Victory event. With Randomize Megacorp Vendor off, the logic takes the Joba coordinates in place of the Spiderbot Glove. Extra Spaceship Challenge Locations adds the rows marked "Extra spaceship challenge".
+Goal: Yeedil: Defeat Mutated Protopet, which holds the Victory event. With Randomize Megacorp Vendor off, the logic takes the Joba coordinates in place of the Spiderbot Glove. Extra Spaceship Challenge Locations adds the rows marked "Extra spaceship challenge", and Extra Hoverbike Race Locations those marked "Extra hoverbike race", and Extra Arena Challenge Locations those marked "Extra arena challenge".
 
 ## Oozla
 
@@ -32,6 +32,17 @@ Goal: Yeedil: Defeat Mutated Protopet, which holds the Victory event. With Rando
 | Location | Always | No Glitches | Easy | Medium | Other rules |
 |---|---|---|---|---|---|
 | Maktar: Arena Challenge - Electrolyzer | — | — | — | — | — |
+| Maktar: Arena Hazard Challenge | — | — | — | — | Extra arena challenge |
+| Maktar: Arena Chainblade Challenge | — | — | — | — | Extra arena challenge |
+| Maktar: Arena Time Challenge - 30 Enemies | — | — | — | — | Extra arena challenge |
+| Maktar: Arena B2 Brawler Battle | — | — | — | — | Extra arena challenge |
+| Maktar: Arena Time Challenge - 60 Enemies | — | — | — | — | Extra arena challenge |
+| Maktar: Arena Mega Challenge | — | — | — | — | Extra arena challenge |
+| Maktar: Arena Heavy Lancer Challenge | Lancer | — | — | — | Extra arena challenge |
+| Maktar: Arena Mini-Nuke Challenge | Gravity Bomb | — | — | — | Extra arena challenge |
+| Maktar: Arena Tag Team Battle | — | — | — | — | Extra arena challenge |
+| Maktar: Arena Endurance Challenge | — | — | — | — | Extra arena challenge |
+| Maktar: Arena Ultimate Challenge | — | — | — | — | Extra arena challenge |
 | Maktar: Photo Booth | (Electrolyzer *or* Heli-Pack) | only: Electrolyzer | only: Electrolyzer | — | — |
 | Maktar: Deactivate Jamming Array | Tractor Beam | — | — | — | — |
 | Maktar: Jamming Array - Platinum Bolt | Tractor Beam | *Jump* | — | — | — |
@@ -59,6 +70,10 @@ Goal: Yeedil: Defeat Mutated Protopet, which holds the Victory event. With Rando
 | Barlow: Hoverbike Race Transmission | Electrolyzer | *Jump* | *Jump* | — | — |
 | Barlow: Hoverbike Race - Platinum Bolt | Electrolyzer | *Jump* | *Jump* | — | — |
 | Barlow: Hound Cave - Platinum Bolt | Swingshot | — | — | — | — |
+| Barlow: Hoverbike Race 2 | Electrolyzer | *Jump* | *Jump* | — | Extra hoverbike race |
+| Barlow: Hoverbike Race 3 | Electrolyzer | *Jump* | *Jump* | — | Extra hoverbike race |
+| Barlow: Hoverbike Race 4 | Electrolyzer | *Jump* | *Jump* | — | Extra hoverbike race |
+| Barlow: Hoverbike Race 5 | Electrolyzer | *Jump* | *Jump* | — | Extra hoverbike race |
 | Barlow: Megacorp Vendor - New Weapon | — | — | — | — | Vendor slot |
 | Barlow: Gadgetron Vendor - Weapon 1 | — | — | — | — | Vendor slot |
 | Barlow: Gadgetron Vendor - Weapon 2 | — | — | — | — | Vendor slot |
@@ -140,9 +155,22 @@ Reaching Tabora also needs Heli-Pack and Swingshot, on top of its coordinates.
 | Location | Always | No Glitches | Easy | Medium | Other rules |
 |---|---|---|---|---|---|
 | Joba: First Hoverbike Race - Charge Boots | Swingshot | — | — | — | — |
+| Joba: Hoverbike Race 2 | Swingshot | — | — | — | Extra hoverbike race |
+| Joba: Hoverbike Race 3 | Swingshot | — | — | — | Extra hoverbike race |
+| Joba: Hoverbike Race 4 | Swingshot | — | — | — | Extra hoverbike race |
+| Joba: Hoverbike Race 5 | Swingshot | — | — | — | Extra hoverbike race |
 | Joba: Shady Salesman - Levitator | — | Dynamo + *Jump* | Dynamo + *Jump* | — | — |
 | Joba: Arena Battle - Gravity Boots | Levitator | Dynamo + *Jump* | Dynamo + *Jump* | — | — |
-| Joba: Arena Cage Match - Infiltrator | Levitator | Dynamo + *Jump* | Dynamo + *Jump* | — | — |
+| Joba: Arena Cage Match - Infiltrator | Gravity Boots, Levitator | Dynamo + *Jump* | Dynamo + *Jump* | — | — |
+| Joba: Arena Arachnoid Battle | Gravity Boots, Levitator | Dynamo + *Jump* | Dynamo + *Jump* | — | Extra arena challenge |
+| Joba: Arena Damage Avoidance Challenge | Levitator | Dynamo + *Jump* | Dynamo + *Jump* | — | Extra arena challenge |
+| Joba: Arena Hazard Cage Match | Gravity Boots, Levitator | Dynamo + *Jump* | Dynamo + *Jump* | — | Extra arena challenge |
+| Joba: Arena Time Challenge - 90 Enemies | Levitator | Dynamo + *Jump* | Dynamo + *Jump* | — | Extra arena challenge |
+| Joba: Arena Megapede Battle | Levitator | Dynamo + *Jump* | Dynamo + *Jump* | — | Extra arena challenge |
+| Joba: Arena Wrench Challenge | Levitator | Dynamo + *Jump* | Dynamo + *Jump* | — | Extra arena challenge |
+| Joba: Arena Heavy Lancer Challenge | Lancer, Levitator | Dynamo + *Jump* | Dynamo + *Jump* | — | Extra arena challenge |
+| Joba: Arena Megapede Time Challenge | Levitator | Dynamo + *Jump* | Dynamo + *Jump* | — | Extra arena challenge |
+| Joba: Arena Impossible Challenge | Gravity Boots, Levitator | Dynamo + *Jump* | Dynamo + *Jump* | — | Extra arena challenge |
 | Joba: Hidden Cliff - Platinum Bolt | — | Dynamo, Swingshot | Dynamo, Swingshot | — | — |
 | Joba: Levitator Tower - Platinum Bolt | Levitator | Dynamo + *Jump* | Dynamo + *Jump* | — | — |
 | Joba: Hoverbike Race Shortcut - Nanotech Boost | Swingshot | — | — | — | — |

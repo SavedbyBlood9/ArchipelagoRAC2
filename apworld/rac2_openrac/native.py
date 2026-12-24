@@ -5,8 +5,11 @@ OPTION_KEYS = (
     'death_link', 'starting_weapons', 'randomize_megacorp_vendor',
     'randomize_gadgetron_vendor', 'exclude_very_expensive_items', 'skip_wupash_nebula',
     'enable_bolt_multiplier', 'no_revisit_reward_change', 'no_kill_reward_degradation',
+    'no_arena_reward_degradation',
     'free_challenge_selection', 'nanotech_xp_multiplier', 'weapon_xp_multiplier',
-    'extra_spaceship_challenge_locations', 'extend_weapon_progression',
+    'extra_spaceship_challenge_locations', 'extra_hoverbike_race_locations',
+    'extra_arena_challenge_locations',
+    'extend_weapon_progression',
     'first_person_mode_glitch_in_logic',
 )
 DEFAULTS = dict.fromkeys(OPTION_KEYS, 0)

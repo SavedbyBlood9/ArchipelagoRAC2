@@ -36,6 +36,15 @@ public:
     int reward_model(int kind,int level,int key);
     void boldan_show();
     void (*boldan_clock_)(uint32_t)=nullptr;
+    // The arenas' prize (Arena_Prize) and the item in their menu's times won's box (extra_arena_challenge_locations).
+    int32_t (*arena_prize_)(int32_t)=nullptr;
+    int32_t arena_prize(int32_t challenge);
+    int arena_location(int challenge)const;
+    void arena_win_back();
+    std::string box_scroll(const std::string& name,uint32_t font,unsigned ticks)const;
+    void prize_uncut();
+    void prize_cut(uint32_t first,uint32_t second);
+    int arena_words_=0,arena_box_=-1,box_location_=-1;uint32_t arena_win_=0;unsigned box_seen_=0,box_since_=0;
     ~Runtime();
     void fault(const std::string& reason);
     void install();
@@ -149,7 +158,7 @@ private:
     int got_location(const char* text);std::set<int> got_here_;int got_bolt_=-1,got_boost_=-1;
     uint32_t moby_base_=0;unsigned moby_base_loads_=~0u;
     void arena_restore();
-    uint32_t race_cut_=0;
+    uint32_t race_cut_[2]={};int race_cut_level_=-1;bool arena_cut_=false;
     bool landing_hidden_=false;uint8_t landing_real_=0;int landing_item_=-1,landing_from_=-1,landing_ticks_=0;uint32_t landing_loads_=~0u;
     std::string last_status_;
     int notice_frames_=0; // frames left before the "Received ..." line is cleared
@@ -198,7 +207,7 @@ public:
     void item_log(int page);
 private:
 #endif
-    void silo_hold(const openrac_play_status& st);int silo_from_=-1,silo_ticks_[3]={};uint32_t silo_loads_=~0u;
+    void silo_hold(const openrac_play_status& st);int silo_from_=-1,silo_ticks_[4]={};uint32_t silo_loads_=~0u;
     void give(int item);
     void check(int location);
     void receive(const json& state);

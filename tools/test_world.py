@@ -24,7 +24,7 @@ shutil.copytree(root/'apworld/rac2_openrac',destination,dirs_exist_ok=True)
 
 from worlds.rac2_openrac import Rac2World
 from worlds.rac2_openrac.native import OPTION_KEYS, validate_slot_data
-from test.general import setup_multiworld
+from test.general import call_all, gen_steps, setup_multiworld
 from Fill import distribute_items_restrictive
 import yaml
 
@@ -57,6 +57,7 @@ class WorldTest(unittest.TestCase):
                 with self.subTest(mode=mode,vendors=vendors):
                     options=dict(starting_weapons=mode, randomize_megacorp_vendor=vendors,
                                  randomize_gadgetron_vendor=vendors, extra_spaceship_challenge_locations=vendors,
+                                 extra_hoverbike_race_locations=vendors, extra_arena_challenge_locations=vendors,
                                  first_person_mode_glitch_in_logic=mode, enable_bolt_multiplier=True,
                                  nanotech_xp_multiplier=20, weapon_xp_multiplier=600)
                     multi=setup_multiworld(Rac2World,seed=8675309+mode,options=options)
@@ -65,7 +66,7 @@ class WorldTest(unittest.TestCase):
                     self.assertTrue(multi.can_beat_game())
                     self.assertFalse(multi.get_unfilled_locations())
                     data=multi.worlds[1].fill_slot_data()
-                    self.assertEqual(len(data['openrac']['active_locations']),123 if vendors else 114)
+                    self.assertEqual(len(data['openrac']['active_locations']),151 if vendors else 114)
                     self.assertEqual(data['enable_bolt_multiplier'],1)
                     self.assertEqual(data['nanotech_xp_multiplier'],20)
 

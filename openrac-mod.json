@@ -32,6 +32,7 @@
     "Vendor_Price",
     "Vendor_Preview",
     "Vendor_DrawList",
+    "Arena_Prize",
     "Text_ById",
     "Moby_DynamoPickup_Update",
     "Moby_TractorBeamSeller_Update",

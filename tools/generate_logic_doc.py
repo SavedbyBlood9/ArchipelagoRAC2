@@ -167,7 +167,9 @@ def render(Items, Planets):
         '',
         'Goal: Yeedil: Defeat Mutated Protopet, which holds the Victory event. With Randomize '
         'Megacorp Vendor off, the logic takes the Joba coordinates in place of the Spiderbot Glove. '
-        'Extra Spaceship Challenge Locations adds the rows marked "Extra spaceship challenge".',
+        'Extra Spaceship Challenge Locations adds the rows marked "Extra spaceship challenge", and Extra '
+        'Hoverbike Race Locations those marked "Extra hoverbike race", and Extra Arena Challenge '
+        'Locations those marked "Extra arena challenge".',
         '',
     ]
     for planet in Planets.LOGIC_PLANETS:
@@ -184,7 +186,8 @@ def render(Items, Planets):
             cells = [describe(always)] + [extra(sets[level], always) for level in range(3)]
             other = []
             if loc.enable_if is not None:
-                other.append('Extra spaceship challenge')
+                other.append('Extra hoverbike race' if 'Hoverbike Race' in loc.name
+                             else 'Extra arena challenge' if ': Arena ' in loc.name else 'Extra spaceship challenge')
             if loc.is_vendor:
                 other.append('Vendor slot')
             if loc.name == 'Yeedil: Defeat Mutated Protopet':

@@ -44,6 +44,154 @@ BARLOW_HOVERBIKE_RACE_TRANSMISSION = LocationData(41, "Barlow: Hoverbike Race Tr
 BARLOW_HOVERBIKE_RACE_PB = LocationData(42, "Barlow: Hoverbike Race - Platinum Bolt", barlow_overbike_race_rule)
 BARLOW_HOUND_CAVE_PB = LocationData(43, "Barlow: Hound Cave - Platinum Bolt", barlow_hound_cave_pb_rule)
 
+""" Barlow and Joba: the hoverbike races after the first (extra_hoverbike_race_locations); each is checked once
+its course's win count (the story's bytes, Barlow's from +0x4D, Joba's from +0x57) is not 0 """
+BARLOW_HOVERBIKE_RACE_2 = LocationData(
+    320, "Barlow: Hoverbike Race 2", barlow_overbike_race_rule,
+    checked_flag_address=lambda ram: ram.barlow_race_wins + 1,
+    enable_if=lambda options_dict: options_dict["extra_hoverbike_race_locations"]
+)
+BARLOW_HOVERBIKE_RACE_3 = LocationData(
+    321, "Barlow: Hoverbike Race 3", barlow_overbike_race_rule,
+    checked_flag_address=lambda ram: ram.barlow_race_wins + 2,
+    enable_if=lambda options_dict: options_dict["extra_hoverbike_race_locations"]
+)
+BARLOW_HOVERBIKE_RACE_4 = LocationData(
+    322, "Barlow: Hoverbike Race 4", barlow_overbike_race_rule,
+    checked_flag_address=lambda ram: ram.barlow_race_wins + 3,
+    enable_if=lambda options_dict: options_dict["extra_hoverbike_race_locations"]
+)
+BARLOW_HOVERBIKE_RACE_5 = LocationData(
+    323, "Barlow: Hoverbike Race 5", barlow_overbike_race_rule,
+    checked_flag_address=lambda ram: ram.barlow_race_wins + 4,
+    enable_if=lambda options_dict: options_dict["extra_hoverbike_race_locations"]
+)
+JOBA_HOVERBIKE_RACE_2 = LocationData(
+    324, "Joba: Hoverbike Race 2", joba_hoverbike_race_rule,
+    checked_flag_address=lambda ram: ram.joba_race_wins + 1,
+    enable_if=lambda options_dict: options_dict["extra_hoverbike_race_locations"]
+)
+JOBA_HOVERBIKE_RACE_3 = LocationData(
+    325, "Joba: Hoverbike Race 3", joba_hoverbike_race_rule,
+    checked_flag_address=lambda ram: ram.joba_race_wins + 2,
+    enable_if=lambda options_dict: options_dict["extra_hoverbike_race_locations"]
+)
+JOBA_HOVERBIKE_RACE_4 = LocationData(
+    326, "Joba: Hoverbike Race 4", joba_hoverbike_race_rule,
+    checked_flag_address=lambda ram: ram.joba_race_wins + 3,
+    enable_if=lambda options_dict: options_dict["extra_hoverbike_race_locations"]
+)
+JOBA_HOVERBIKE_RACE_5 = LocationData(
+    327, "Joba: Hoverbike Race 5", joba_hoverbike_race_rule,
+    checked_flag_address=lambda ram: ram.joba_race_wins + 4,
+    enable_if=lambda options_dict: options_dict["extra_hoverbike_race_locations"]
+)
+
+""" Maktar and Joba: the arena challenges after the story's (extra_arena_challenge_locations); each is checked once
+its win count (the story's byte the game keeps for it, game_flags + its index) is not 0. The New Game+ ones (Maktar's
+last two, Joba's last two) are not places. The Heavy Lancer and Mini-Nuke ones (Maktar's 7 and 8, Joba's 8) are in the
+menu once that weapon is upgraded: their logic asks for the weapon, whose XP upgrades it. """
+MAKTAR_ARENA_HAZARD_CHALLENGE = LocationData(
+    330, "Maktar: Arena Hazard Challenge", None,
+    checked_flag_address=lambda ram: ram.game_flags + 52,
+    enable_if=lambda options_dict: options_dict["extra_arena_challenge_locations"]
+)
+MAKTAR_ARENA_CHAINBLADE_CHALLENGE = LocationData(
+    331, "Maktar: Arena Chainblade Challenge", None,
+    checked_flag_address=lambda ram: ram.game_flags + 50,
+    enable_if=lambda options_dict: options_dict["extra_arena_challenge_locations"]
+)
+MAKTAR_ARENA_TIME_CHALLENGE_30_ENEMIES = LocationData(
+    332, "Maktar: Arena Time Challenge - 30 Enemies", None,
+    checked_flag_address=lambda ram: ram.game_flags + 51,
+    enable_if=lambda options_dict: options_dict["extra_arena_challenge_locations"]
+)
+MAKTAR_ARENA_B2_BRAWLER_BATTLE = LocationData(
+    333, "Maktar: Arena B2 Brawler Battle", None,
+    checked_flag_address=lambda ram: ram.game_flags + 53,
+    enable_if=lambda options_dict: options_dict["extra_arena_challenge_locations"]
+)
+MAKTAR_ARENA_TIME_CHALLENGE_60_ENEMIES = LocationData(
+    334, "Maktar: Arena Time Challenge - 60 Enemies", None,
+    checked_flag_address=lambda ram: ram.game_flags + 54,
+    enable_if=lambda options_dict: options_dict["extra_arena_challenge_locations"]
+)
+MAKTAR_ARENA_MEGA_CHALLENGE = LocationData(
+    335, "Maktar: Arena Mega Challenge", None,
+    checked_flag_address=lambda ram: ram.game_flags + 55,
+    enable_if=lambda options_dict: options_dict["extra_arena_challenge_locations"]
+)
+MAKTAR_ARENA_HEAVY_LANCER_CHALLENGE = LocationData(
+    336, "Maktar: Arena Heavy Lancer Challenge", arena_lancer_rule,
+    checked_flag_address=lambda ram: ram.game_flags + 56,
+    enable_if=lambda options_dict: options_dict["extra_arena_challenge_locations"]
+)
+MAKTAR_ARENA_MINI_NUKE_CHALLENGE = LocationData(
+    337, "Maktar: Arena Mini-Nuke Challenge", arena_gravity_bomb_rule,
+    checked_flag_address=lambda ram: ram.game_flags + 145,
+    enable_if=lambda options_dict: options_dict["extra_arena_challenge_locations"]
+)
+MAKTAR_ARENA_TAG_TEAM_BATTLE = LocationData(
+    338, "Maktar: Arena Tag Team Battle", None,
+    checked_flag_address=lambda ram: ram.game_flags + 57,
+    enable_if=lambda options_dict: options_dict["extra_arena_challenge_locations"]
+)
+MAKTAR_ARENA_ENDURANCE_CHALLENGE = LocationData(
+    339, "Maktar: Arena Endurance Challenge", None,
+    checked_flag_address=lambda ram: ram.game_flags + 58,
+    enable_if=lambda options_dict: options_dict["extra_arena_challenge_locations"]
+)
+MAKTAR_ARENA_ULTIMATE_CHALLENGE = LocationData(
+    340, "Maktar: Arena Ultimate Challenge", None,
+    checked_flag_address=lambda ram: ram.game_flags + 59,
+    enable_if=lambda options_dict: options_dict["extra_arena_challenge_locations"]
+)
+JOBA_ARENA_ARACHNOID_BATTLE = LocationData(
+    341, "Joba: Arena Arachnoid Battle", joba_arena_gravity_rule,
+    checked_flag_address=lambda ram: ram.game_flags + 63,
+    enable_if=lambda options_dict: options_dict["extra_arena_challenge_locations"]
+)
+JOBA_ARENA_DAMAGE_AVOIDANCE_CHALLENGE = LocationData(
+    342, "Joba: Arena Damage Avoidance Challenge", joba_arena_battle_rule,
+    checked_flag_address=lambda ram: ram.game_flags + 64,
+    enable_if=lambda options_dict: options_dict["extra_arena_challenge_locations"]
+)
+JOBA_ARENA_HAZARD_CAGE_MATCH = LocationData(
+    343, "Joba: Arena Hazard Cage Match", joba_arena_gravity_rule,
+    checked_flag_address=lambda ram: ram.game_flags + 65,
+    enable_if=lambda options_dict: options_dict["extra_arena_challenge_locations"]
+)
+JOBA_ARENA_TIME_CHALLENGE_90_ENEMIES = LocationData(
+    344, "Joba: Arena Time Challenge - 90 Enemies", joba_arena_battle_rule,
+    checked_flag_address=lambda ram: ram.game_flags + 66,
+    enable_if=lambda options_dict: options_dict["extra_arena_challenge_locations"]
+)
+JOBA_ARENA_MEGAPEDE_BATTLE = LocationData(
+    345, "Joba: Arena Megapede Battle", joba_arena_battle_rule,
+    checked_flag_address=lambda ram: ram.game_flags + 67,
+    enable_if=lambda options_dict: options_dict["extra_arena_challenge_locations"]
+)
+JOBA_ARENA_WRENCH_CHALLENGE = LocationData(
+    346, "Joba: Arena Wrench Challenge", joba_arena_battle_rule,
+    checked_flag_address=lambda ram: ram.game_flags + 68,
+    enable_if=lambda options_dict: options_dict["extra_arena_challenge_locations"]
+)
+JOBA_ARENA_HEAVY_LANCER_CHALLENGE = LocationData(
+    347, "Joba: Arena Heavy Lancer Challenge", joba_arena_lancer_rule,
+    checked_flag_address=lambda ram: ram.game_flags + 71,
+    enable_if=lambda options_dict: options_dict["extra_arena_challenge_locations"]
+)
+JOBA_ARENA_MEGAPEDE_TIME_CHALLENGE = LocationData(
+    348, "Joba: Arena Megapede Time Challenge", joba_arena_battle_rule,
+    checked_flag_address=lambda ram: ram.game_flags + 69,
+    enable_if=lambda options_dict: options_dict["extra_arena_challenge_locations"]
+)
+JOBA_ARENA_IMPOSSIBLE_CHALLENGE = LocationData(
+    349, "Joba: Arena Impossible Challenge", joba_arena_gravity_rule,
+    checked_flag_address=lambda ram: ram.game_flags + 70,
+    enable_if=lambda options_dict: options_dict["extra_arena_challenge_locations"]
+)
+
 """ Feltzin System """
 FELTZIN_DEFEAT_THUG_SHIPS = LocationData(50, "Feltzin: Defeat Thug Ships")
 FELTZIN_RACE_PB = LocationData(51, "Feltzin: Race Through the Asteroids - Platinum Bolt")

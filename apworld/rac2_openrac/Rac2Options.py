@@ -68,6 +68,16 @@ class NoKillRewardDegradation(Toggle):
     display_name = "Remove Kill Rewards Degradation"
 
 
+class NoArenaRewardDegradation(Toggle):
+    """In the vanilla game, the experience an arena challenge's enemies give decreases once you have killed enough of
+    them in that challenge, and is small to begin with (about 1 to 3 points a kill). Enabling this option removes
+    this behavior and gives every arena kill as much as the planet's other enemies, about 4 points on Maktar Nebula
+    and 12 on Joba (5 in its timed swarm challenges). A boss gives its own experience as in the game.
+    Arena bolts are a fixed amount either way.
+    """
+    display_name = "Remove Arena Rewards Degradation"
+
+
 class FreeChallengeSelection(Toggle):
     """Makes all hoverbike and spaceship challenges selectable right away, which means you don't have to win a
     challenge to access the next one."""
@@ -94,6 +104,19 @@ class ExtraSpaceshipChallengeLocations(Toggle):
     """In the vanilla game, only the first challenge and the race challenge completed perfectly give an item as a
     reward. If enabled, this option makes all spaceship challenges reward an item on first completion."""
     display_name = "Extra Spaceship Challenge Locations"
+
+
+class ExtraHoverbikeRaceLocations(Toggle):
+    """In the vanilla game, only the first hoverbike race on Barlow and on Joba gives an item. If enabled, the other
+    four races on each planet give an item the first time they are won, and their places add bolt packs to the pool."""
+    display_name = "Extra Hoverbike Race Locations"
+
+
+class ExtraArenaChallengeLocations(Toggle):
+    """In the vanilla game, only the first arena challenge on Maktar and the first two on Joba give an item. If
+    enabled, every other arena challenge gives an item the first time it is won, their places add bolt packs to the
+    pool, and every arena challenge can be chosen from the start (the New Game+ ones aside; the Heavy Lancer and Mini-Nuke ones show once that weapon is upgraded)."""
+    display_name = "Extra Arena Challenge Locations"
 
 
 class ExtendWeaponProgression(Toggle):
@@ -129,9 +152,12 @@ class Rac2Options(PerGameCommonOptions):
     enable_bolt_multiplier: EnableBoltMultiplier
     no_revisit_reward_change: NoRevisitRewardChange
     no_kill_reward_degradation: NoKillRewardDegradation
+    no_arena_reward_degradation: NoArenaRewardDegradation
     free_challenge_selection: FreeChallengeSelection
     nanotech_xp_multiplier: NanotechExperienceMultiplier
     weapon_xp_multiplier: WeaponExperienceMultiplier
     extra_spaceship_challenge_locations: ExtraSpaceshipChallengeLocations
+    extra_hoverbike_race_locations: ExtraHoverbikeRaceLocations
+    extra_arena_challenge_locations: ExtraArenaChallengeLocations
     extend_weapon_progression: ExtendWeaponProgression
     first_person_mode_glitch_in_logic: FirstPersonModeGlitchInLogic

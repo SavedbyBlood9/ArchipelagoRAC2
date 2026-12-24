@@ -55,6 +55,8 @@ int32_t hook_price(){int32_t result=0;protect([&]{result=current->vendor_price()
 static void(*original_levelup)(int32_t)=nullptr;
 void hook_levelup(int32_t item){int before=0;protect([&]{before=current->check_record(item);});original_levelup(item);protect([&]{current->check_upgrade(item,before);});}
 void pad(void*,int port,uint8_t* report,int size){if(port==0)protect([&]{current->shack_pad(report,size);current->arena_pad(report,size);});}
+int32_t hook_arena_prize(int32_t challenge){int32_t result=0;bool done=false;
+    protect([&]{result=current->arena_prize(challenge);done=true;});return done?result:current->arena_prize_(challenge);}
 void hook_boldan_clock(uint32_t moby){current->boldan_clock_(moby);protect([]{current->boldan_show();});}
 void frame(void*){try{current->tick();}catch(const std::exception& e){ /* tick reports its own errors */ (void)e;}}
 #ifdef OPENRAC_UI_LIST
@@ -217,6 +219,11 @@ void Runtime::install(){
         text_game_=reinterpret_cast<int32_t(*)(int32_t)>(api_->function(
             v=="pal"?"func_002898E8":v=="ntsc2"?"func_002899F8":"func_00288FB8"));
     }else text_=nullptr;
+    // The arenas' prize (Arena_Prize), for the item in the menu: optional.
+    arena_prize_=nullptr;
+    if(text_&&(api_->api_minor<21||!api_->hook_entry||api_->hook_entry("Arena_Prize","i32(i32)"))
+       &&api_->hook(mod_,"Arena_Prize","i32(i32)",(void*)hook_arena_prize,(void**)&arena_prize_)!=OPENRAC_HOOK_OK)
+        arena_prize_=nullptr;
     // The reward models (reward_models.h): optional; without model rendering or the vendor hooks the
     // game's own models stay.
     reward_api=api_;
@@ -280,7 +287,8 @@ void Runtime::play_query(openrac_play_query& query){
     if(!enabled_)return;
     switch(query.kind){
     case OPENRAC_PLAY_QUERY_CHALLENGE_AVAILABLE:
-        if(options_.value("free_challenge_selection",0))query.value=1;
+        // Free Challenge Selection: every challenge; Extra Arena Challenge Locations: the arenas' (index 0).
+        if(options_.value("free_challenge_selection",0)||(query.index==0&&options_.value("extra_arena_challenge_locations",0)))query.value=1;
         break;
     case OPENRAC_PLAY_QUERY_ITEM_RESPAWN:
         query.value=0; // Received equipment cannot trigger a vanilla return/spawn branch.
@@ -450,7 +458,7 @@ void Runtime::elevator_put(const Elevator& e){
 // in one of the port's eight slots (ids 0x7F10 to 0x7F17, 96 bytes), in turn.
 namespace{
 // Per disc: the spaceship menus' reward line and titles; the hoverbike race menus' "Prize:" and
-// g_selected_race_index (Barlow's, and Joba's own copy with its "%s ?", a prize of no bolts); the Giant Clank pads' notices (Dobbo's,
+// g_selected_race_index (Barlow's, and Joba's own copy); the Giant Clank pads' notices (Dobbo's,
 // Damosel's, the help one) and Maktar's portal to the Jamming Array's two; each planet's first
 // challenge's description (its menu draws no reward line before the first win, so the reward goes after it).
 // The notice bar is one line that does not wrap, and holds some 54 letters: "Sabotage the
@@ -473,17 +481,20 @@ std::string notice_reward(std::string notice,const std::string& name){
 }
 struct TextDisc{const char* version;int reward_line;int titles[3][4];int race_reward;uint32_t race_index;int clank[3];int portal[2];int terminal[2];int bots[2];
     int shady[2];int hypnotist[3];int plumber[2];int trader[2];int arena_footer;int won_line;
-    int story_text[3];int arena_won[3];int telescreen[2];int mystic[2];uint32_t race_index_joba,race_unknown_joba;};
+    int story_text[3];int arena_won[3];int telescreen[2];int mystic[2];uint32_t race_index_joba;
+    // The arena menus' "%s %d" (the times won) and medium font (each glyph's advance: its 4th byte),
+    // Maktar's and Joba's.
+    uint32_t arena_times[2];uint32_t arena_glyphs[2];};
 const TextDisc kTextDiscs[]={
     {"ntsc",0x2FE0,{{0x2FD6,0x2FD8,0x2FD7,0x2FDA},{0x2FE2,0x2FE3,0x2FE5,0x2FE6},{0x2FF4,0x2FF5,0x2FF6,0x2FF7}},
      0x2F7D,0x1B0904u,{0x27C6,0x27ED,0x27B4},{0x27B0,0x27CD},{0x27D1,0x27D2},{0x27CE,0x27CF},
-     {0x27BB,0x27BC},{0x27D9,0x27DA,0x27DB},{0x27D5,0x27D6},{0x27D3,0x27D4},0x2F3F,0x2FC6,{0x2FDB,0x2FE7,0x2FEF},{0x2F46,0x2F96,0x2F97},{0x27D7,0x27D8},{0x27DE,0x27DF},0x1B0894u,0x1B08E0u},
+     {0x27BB,0x27BC},{0x27D9,0x27DA,0x27DB},{0x27D5,0x27D6},{0x27D3,0x27D4},0x2F3F,0x2FC6,{0x2FDB,0x2FE7,0x2FEF},{0x2F46,0x2F96,0x2F97},{0x27D7,0x27D8},{0x27DE,0x27DF},0x1B0894u,{0x1B1328u,0x1B16E8u},{0x28ED30u,0x2A3E70u}},
     {"pal",0xF04,{{0xEFA,0xEFC,0xEFB,0xEFE},{0xF06,0xF07,0xF09,0xF0A},{0xF18,0xF19,0xF1A,0xF1B}},
      0xEA2,0x1B0934u,{0x1318,0x133F,0x1306},{0x1302,0x131F},{0x1323,0x1324},{0x1320,0x1321},
-     {0x130D,0x130E},{0x132B,0x132C,0x132D},{0x1327,0x1328},{0x1325,0x1326},0xE64,0xEEB,{0xEFF,0xF0B,0xF13},{0xE6B,0xEBB,0xEBC},{0x1329,0x132A},{0x1330,0x1331},0x1B08C4u,0x1B0910u},
+     {0x130D,0x130E},{0x132B,0x132C,0x132D},{0x1327,0x1328},{0x1325,0x1326},0xE64,0xEEB,{0xEFF,0xF0B,0xF13},{0xE6B,0xEBB,0xEBC},{0x1329,0x132A},{0x1330,0x1331},0x1B08C4u,{0x1B1398u,0x1B1788u},{0x28EB30u,0x2A3CF0u}},
     {"ntsc2",0x2E76,{{0x2E6C,0x2E6E,0x2E6D,0x2E70},{0x2E78,0x2E79,0x2E7B,0x2E7C},{0x2E8A,0x2E8B,0x2E8C,0x2E8D}},
      0x2E13,0x1B08B4u,{0x1318,0x133F,0x1306},{0x1302,0x131F},{0x1323,0x1324},{0x1320,0x1321},
-     {0x130D,0x130E},{0x132B,0x132C,0x132D},{0x1327,0x1328},{0x1325,0x1326},0x2DD5,0x2E5C,{0x2E71,0x2E7D,0x2E85},{0x2DDC,0x2E2C,0x2E2D},{0x1329,0x132A},{0x1330,0x1331},0x1B0844u,0x1B0890u},
+     {0x130D,0x130E},{0x132B,0x132C,0x132D},{0x1327,0x1328},{0x1325,0x1326},0x2DD5,0x2E5C,{0x2E71,0x2E7D,0x2E85},{0x2DDC,0x2E2C,0x2E2D},{0x1329,0x132A},{0x1330,0x1331},0x1B0844u,{0x1B1328u,0x1B1708u},{0x28EDB0u,0x2A3F70u}},
 };
 // Each planet's three spaceship challenge locations: the menu's cases 1 to 3 (its first is the story's).
 const int kChallengeLocations[3][3]={{53,54,55},{102,103,104},{152,153,154}};
@@ -610,6 +621,86 @@ int32_t Runtime::item_text_id(int item,int field)const{
     if(field==8){int32_t id;std::memcpy(&id,api_->memory+at+8,4);return id;}
     int16_t id;std::memcpy(&id,api_->memory+at+0x46,2);return id;
 }
+// An arena challenge's location (extra_arena_challenge_locations), by its index in its level's menu:
+// Maktar's 1 to 11 (330 to 340), Joba's 2 to 10 (341 to 349); else -1 (the story's, New Game+'s).
+int Runtime::arena_location(int challenge)const{
+    if(level_==2&&challenge>=1&&challenge<=11)return 329+challenge;
+    if(level_==11&&challenge>=2&&challenge<=10)return 339+challenge;
+    return -1;
+}
+namespace {
+// "<word> <item>" for a menu's "Prize:" line, at most 38 characters: the space it has beside the word,
+// and the menus make it in 64 bytes of their own. A longer one loses its player's name, then its end.
+std::string prize_line(const std::string& word,std::string name){
+    const size_t most=38;
+    if(word.size()+1+name.size()>most&&!name.empty()&&name.back()==')'){
+        const size_t who=name.rfind(" (");if(who!=std::string::npos&&who>0)name.resize(who);
+    }
+    std::string line=word+" "+name;
+    if(line.size()>most){line.resize(most-3);line+="...";}
+    return line;
+}
+}
+// The menu's formats (cut while its prize line is made) back, as the game has them.
+void Runtime::prize_uncut(){
+    arena_cut_=false;
+    for(uint32_t& cut:race_cut_){if(cut&&level_==race_cut_level_&&std::memcmp(api_->memory+cut,"%s",3)==0)api_->memory[cut+2]=' ';cut=0;}
+}
+// Two formats of the menu cut after their "%s": the bolts are not drawn after the item.
+void Runtime::prize_cut(uint32_t first,uint32_t second){
+    prize_uncut();race_cut_level_=level_;
+    for(int k=0;k<2;++k){
+        const uint32_t fmt=api_->relocate_level_data(level_,k?second:first);
+        char* f=reinterpret_cast<char*>(api_->memory+fmt);
+        if(std::memcmp(f,"%s ",3)==0){f[2]='\0';race_cut_[k]=fmt;}
+    }
+}
+// The arenas' menus (extra_arena_challenge_locations): a challenge whose location is to be checked names
+// its item in the box of the times won, which the menu draws only for a challenge won. On every disc the
+// menu fetches "Prize:" (the footer's id + 5) and the bolts' word, asks the challenge's prize
+// (Arena_Prize), makes and draws that line, reads the win count, then, unless it is 0, fetches "Times
+// won" (the footer's id - 1), reads the count again and makes "%s %d" of the two. So a count of 0 is 1
+// from the prize's asking to that fetch, and the format is cut to the word, the item, for the line. The
+// prize is asked at a win too, where the count is the game's to add to: only one asked right after those
+// two texts is the menu's.
+int32_t Runtime::arena_prize(int32_t challenge){
+    const int32_t bolts=arena_prize_(challenge);
+    const bool menu=arena_words_==2;arena_words_=0;
+    const int location=arena_location(challenge);
+    if(!menu||!enabled_||!api_->relocate_level_data||!options_.value("extra_arena_challenge_locations",0)
+       ||!location_open(location)||location_reward(location).empty())return bolts;
+    for(auto& row:data_["direct_checks"])if(row["location"].get<int>()==location){
+        const uint32_t count=row["address"].get<uint32_t>();
+        arena_box_=location;
+        if(read8(count)==0){write8(count,1);arena_win_=count;}
+        break;
+    }
+    return bolts;
+}
+// The win count made 1 for the menu, back at 0.
+void Runtime::arena_win_back(){
+    if(arena_win_&&read8(arena_win_)==1)write8(arena_win_,0);
+    arena_win_=0;
+}
+// As much of a name as the times won's box has room for (its text begins at x 275), some ticks after it
+// came up. A longer one scrolls: it waits, goes a letter at a time, waits at its end and begins again.
+std::string Runtime::box_scroll(const std::string& name,uint32_t font,unsigned ticks)const{
+    const int width=150;const unsigned hold=75,step=10;
+    const uint8_t* glyphs=api_->memory+api_->relocate_level_data(level_,font);
+    const auto entry=[&](char c){return static_cast<int>(static_cast<int8_t>(glyphs[static_cast<uint8_t>(c)*4+3]));};
+    const bool known=entry(' ')>0&&entry('R')>0;
+    const auto advance=[&](char c){return known?entry(c):9;};
+    size_t last=name.size(); // the first letter shown at the end
+    for(int w=0;last>0&&(w+=advance(name[last-1]))<=width;)--last;
+    size_t from=0;
+    if(last>0){
+        const unsigned t=ticks%(2*hold+static_cast<unsigned>(last)*step);
+        from=t<hold?0:std::min<size_t>((t-hold)/step+1,last);
+    }
+    size_t n=0;
+    for(int w=0;from+n<name.size()&&(w+=advance(name[from+n]))<=width;)++n;
+    return name.substr(from,n);
+}
 bool Runtime::location_open(int location)const{
     return location>=0&&active_locations_.count(location)&&!journal.checks.count(location);
 }
@@ -656,9 +747,14 @@ int32_t Runtime::got_text(int location){
     return name.empty()?0:text_put("You got \x0c"+name+"\x08!");
 }
 int32_t Runtime::text(int32_t id){
+    // The arena's box is made. The race menu fetches its bolts' word before it makes its line, so its
+    // cut stays until the next tick.
+    if(arena_cut_)prize_uncut();
+    const int box=arena_box_;arena_box_=-1;arena_win_back();
     if(!enabled_||(id>=0x7F10&&id<0x7F18))return text_(id);
     const std::string v=api_->version?api_->version:"ntsc";
     const TextDisc* disc=nullptr;for(const auto& d:kTextDiscs)if(v==d.version)disc=&d;
+    arena_words_=disc&&id==disc->arena_footer+5?1:arena_words_==1?2:0;
     // The spaceship challenges' menus: a title, then its reward line.
     const int planet=level_==5?0:level_==10?1:level_==15?2:-1;
     if(disc&&planet>=0){
@@ -870,21 +966,31 @@ int32_t Runtime::text(int32_t id){
                 }
             }
         }
-        // The hoverbike races' menus: the first race's "Prize:", its location's item before its bolts
-        // (Barlow's), or alone (Joba's, which pays none the first time: the game's "%s ?" has its " ?"
-        // cut while the line is drawn, back the next tick). Joba's copy of the race code reads its own index.
+        // The arenas' menus: a challenge's item in the times won's box (arena_prize).
+        if(box>=0&&id==disc->arena_footer-1&&(level_==2||level_==11)){
+            if(box!=box_location_||frames_-box_seen_>2){box_location_=box;box_since_=frames_;}
+            box_seen_=frames_;
+            const int arena=level_==2?0:1;
+            if(const int32_t at=text_put(box_scroll(location_reward(box),disc->arena_glyphs[arena],frames_-box_since_))){
+                prize_cut(disc->arena_times[arena],disc->arena_times[arena]);arena_cut_=true;return at;
+            }
+        }
+        // The hoverbike races' menus: a race's "Prize:", then its location's item alone: the game's two
+        // formats, the word with the bolts ("%s %d %s", the race index + 0x3C on every disc) and with a
+        // prize of no bolts ("%s ?", + 0x4C), are cut after the "%s" while the line is drawn, back the
+        // next tick. The first race's location is its story reward; races 2 to
+        // 5 are locations 320 to 323 (Barlow's) and 324 to 327 (Joba's) with
+        // extra_hoverbike_race_locations. Joba's copy of the race code reads its own index.
         if(id==disc->race_reward&&(level_==4||level_==11)&&api_->relocate_level_data){
             const bool joba=level_==11;
-            int32_t race;std::memcpy(&race,api_->memory+api_->relocate_level_data(level_,joba?disc->race_index_joba:disc->race_index),4);
-            const int race_location=race!=0?-1:joba?item_location(54):planet_location(5);
+            const uint32_t index=joba?disc->race_index_joba:disc->race_index;
+            int32_t race;std::memcpy(&race,api_->memory+api_->relocate_level_data(level_,index),4);
+            const int race_location=race==0?(joba?item_location(54):planet_location(5))
+                :race>=1&&race<=4?(joba?324:320)+race-1:-1;
             const char* word=text_of(id);
             if(location_open(race_location)&&word){
                 const std::string name=location_reward(race_location);
-                if(!name.empty()){if(const int32_t at=text_put(std::string(word)+" "+name+(joba?"":" +"))){
-                    if(joba){const uint32_t fmt=api_->relocate_level_data(11,disc->race_unknown_joba);
-                        char* f=reinterpret_cast<char*>(api_->memory+fmt);
-                        if(std::memcmp(f,"%s ?",5)==0){f[2]='\0';race_cut_=fmt;}}
-                    return at;}}
+                if(!name.empty()){if(const int32_t at=text_put(prize_line(word,name))){prize_cut(index+0x3C,index+0x4C);return at;}}
             }
         }
     }
@@ -1089,11 +1195,12 @@ void Runtime::booth_hold(int level){
 // ship's map is the player's.
 void Runtime::silo_hold(const openrac_play_status& st){
     // Todano's Rocket Silo (Boldan's coordinates), Oozla's scene at the Megacorp store's end
-    // (Maktar Nebula's, func_L01_00410AD0) and Boldan's at Fizzwidget, the path's end (Aranos
-    // Prison's, func_L13_0041CD20): all are their level's copy of the reward trigger.
-    constexpr int kPlanets[3]={13,2,14};
+    // (Maktar Nebula's, func_L01_00410AD0), Boldan's at Fizzwidget, the path's end (Aranos
+    // Prison's, func_L13_0041CD20) and, as far as play shows, Barlow's after the first hoverbike race
+    // (Feltzin's; scan too): all are their level's copy of the reward trigger.
+    constexpr int kPlanets[4]={13,2,14,5};
     const int from=silo_from_;silo_from_=st.level;
-    for(int k=0;k<3;++k){
+    for(int k=0;k<4;++k){
         const int planet=kPlanets[k];
         const auto found=planet_locations_.find(planet);
         if(found==planet_locations_.end()||!active_locations_.count(found->second))continue;
@@ -1446,6 +1553,21 @@ void Runtime::apply_options(){
         uint32_t scale=memory_address(kKillScale);
         for(int i=0;i<32;++i)api_->memory[scale+i]=base[i%8];
     }
+    // An arena challenge's kill's experience is its base until its kills times two pass its cap
+    // (g_reward_cap_table, the 20 shorts after the kill scale tables: SetDeathBits), then shrinks.
+    // Remove Arena Rewards Degradation: a cap no count passes, so it stays the base. The base itself
+    // (g_base_reward_table, the 19 shorts after the caps) is 27 or 81 in 32nds of a point, under a point
+    // a kill on Maktar, and none in two of Joba's challenges. So it is raised to what the planet's own
+    // enemies give: a Thugs-4-Less Brute's 143 on Maktar, a Joba Tribesman's 386 on Joba. Their bolts are a fixed amount either way. Maktar's and Joba's overlays have their
+    // own copy (relocated).
+    if(options_.value("no_arena_reward_degradation",0)){
+        uint32_t cap=memory_address(kKillScale+32);
+        for(int i=0;i<20;++i){api_->memory[cap+2*i]=0xFF;api_->memory[cap+2*i+1]=0x7F;}
+        // Maktar's 10, then Joba's 9: its three timed swarms (90 in 90 seconds, worth 36 of the others'
+        // 81 in the game; the Lancer's; 100 in 100 seconds) are worth that part.
+        for(int i=0;i<19;++i){const int xp=i<10?143:i==14||i>=17?172:386;
+            api_->memory[cap+40+2*i]=static_cast<uint8_t>(xp);api_->memory[cap+41+2*i]=static_cast<uint8_t>(xp>>8);}
+    }
     // These are relocated native addresses already; do not relocate the individual record again.
     int percentage=options_.value("weapon_xp_multiplier",100);
     double factor=1.0/(percentage*0.01);
@@ -1671,6 +1793,9 @@ void Runtime::scan(){
         }
     for(auto& row:data_["direct_checks"]){if(row["vendor"].get<bool>())continue;
         const int location=row["location"].get<int>();if(location==171||location==181||location==191)continue; // parts_tick
+        // Barlow's first hoverbike race won (the byte before the second's win count) is its Transmission's
+        // location: the scene after it did not play with Feltzin on the map already.
+        if(location==320&&read8(row["address"].get<uint32_t>()-1)){const auto first=planet_locations_.find(5);if(first!=planet_locations_.end()&&!journal.checks.count(first->second))check(first->second);}
         if(read8(row["address"]))check(location);}
     if(level_==3){for(int item:{2,3,20}){
         if(read8(address("inventory")+item)){
@@ -1909,8 +2034,10 @@ void Runtime::thief_trip(const openrac_play_status& st){
 }
 void Runtime::step(const json& state,const openrac_play_status& st){
     if(notice_frames_>0&&--notice_frames_==0&&api_->play_notice)api_->play_notice(mod_,nullptr);
-    // Joba's race menu's " ?" (cut while its first race's prize line was drawn) back, as the game has it.
-    if(race_cut_){if(level_==11&&st.level==11&&api_->memory[race_cut_+2]==0)api_->memory[race_cut_+2]=' ';race_cut_=0;}
+    // The race menu's formats (cut while a race's prize line was drawn) back, as the game has them.
+    if(st.level!=race_cut_level_)for(uint32_t& cut:race_cut_)cut=0;
+    prize_uncut();
+    arena_box_=-1;arena_words_=0;arena_win_back();
     try{
         ++frames_;if(error_)return;
         level_=st.level;phase_=st.phase;

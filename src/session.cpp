@@ -30,10 +30,13 @@ const Option kOptions[] = {
     {"enable_bolt_multiplier", 0, 0, 1},
     {"no_revisit_reward_change", 0, 0, 1},
     {"no_kill_reward_degradation", 0, 0, 1},
+    {"no_arena_reward_degradation", 0, 0, 1},
     {"free_challenge_selection", 0, 0, 1},
     {"nanotech_xp_multiplier", 100, 20, 600},
     {"weapon_xp_multiplier", 100, 30, 600},
     {"extra_spaceship_challenge_locations", 0, 0, 1},
+    {"extra_hoverbike_race_locations", 0, 0, 1},
+    {"extra_arena_challenge_locations", 0, 0, 1},
     {"extend_weapon_progression", 0, 0, 1},
     {"first_person_mode_glitch_in_logic", 0, 0, 3},
 };
