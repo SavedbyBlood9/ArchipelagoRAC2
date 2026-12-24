@@ -45,7 +45,7 @@ else:
     command='New-Item -ItemType Junction -Path '+quote(assets)+' -Target '+quote(target)+' | Out-Null'
     subprocess.run(['powershell.exe','-NoProfile','-Command',command],check=True,creationflags=subprocess.CREATE_NO_WINDOW)
 plugins=run/'plugins';mod=plugins/'archipelago-rac2';mod.mkdir(parents=True,exist_ok=True)
-archive=ROOT/'dist/archipelago-rac2-0.7.3-windows-x86_64.zip'
+archive=ROOT/'dist/archipelago-rac2-0.7.4-windows-x86_64.zip'
 with zipfile.ZipFile(archive) as z:z.extractall(mod)
 config=dict(format=1,mods=[dict(id='archipelago-rac2',enabled=True,settings=dict(
     enable_gameplay=True,server=a.server,slot=a.slot,password=a.password or ''))])
