@@ -1581,14 +1581,21 @@ void Runtime::hero_update(){
 // Heli-Pack left him with the Heli-Pack on his back, and with it shown owned while the hero's update
 // runs its own moves worked. So while the Thruster-Pack is had without the Heli-Pack, the Heli-Pack
 // is his pack nowhere: not the choice, not the one the Hydro-Pack gives back (previous[3]), and worn
-// now it is swapped as the game swaps it (request[3]). g_hero_state is clank_disabled - 0x24FC; its
-// request[3], current[3] and previous[3] at +0x22D4, +0x22F0 and +0x230C.
+// now it is swapped as the game swaps it (request[3]). The pack worn is the slot's own item (+0x1338),
+// not current[3]: a level begun with no pack chosen makes the slot with the Heli-Pack and leaves
+// current[3] 0. The game may also take a request (current[3] the Thruster-Pack) and drop its swap while
+// the slot is busy, and then ignores every request for that pack: current[3] is the pack worn again and
+// the request made again. Not while the slot swaps (its mode at +0x1334 3, not 2). g_hero_state is
+// clank_disabled - 0x24FC; its request[3], current[3] and previous[3] at +0x22D4, +0x22F0 and +0x230C.
 void Runtime::thruster_worn(){
     constexpr int32_t kHeli=2,kThruster=3;
     const uint32_t hero=address("clank_disabled")-0x24FC,choice=address("equipped_weapon")+12;
     if(read32(choice)==kHeli)write32(choice,kThruster);
     if(read32(hero+0x230C)==kHeli)write32(hero+0x230C,kThruster);
-    if(!read8(address("clank_disabled"))&&read32(hero+0x22F0)==kHeli&&read32(hero+0x22D4)==0)write32(hero+0x22D4,kThruster);
+    if(!read8(address("clank_disabled"))&&read32(hero+0x1338)==kHeli&&read32(hero+0x1334)==2&&read32(hero+0x22D4)==0){
+        if(read32(hero+0x22F0)==kThruster)write32(hero+0x22F0,kHeli);
+        write32(hero+0x22D4,kThruster);
+    }
     write8(0x1A7A09,1); // g_player_stats[9]
 }
 void Runtime::progression(){
