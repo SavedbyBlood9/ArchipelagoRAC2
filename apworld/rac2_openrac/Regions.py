@@ -64,6 +64,9 @@ def create_regions(world: 'Rac2World'):
 
                 region.add_locations({location_data.name: location_data.location_id}, Rac2Location)
                 location = world.multiworld.get_location(location_data.name, world.player)
+                if location_data.no_progression:
+                    # Never an item a player needs, whoever's it is
+                    location.item_rule = lambda item: not item.advancement
                 location.access_rule = generate_access_rule(
                     location_data,
                     planet_data == Planets.ARANOS_PRISON and location_data.name != "Aranos: Plumber - Qwark Statuette")

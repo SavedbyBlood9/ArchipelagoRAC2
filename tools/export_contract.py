@@ -18,11 +18,11 @@ def extract(source):
     items = []
     for symbol, node in assignments(trees['data/Items.py']):
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in {
-            'EquipmentData', 'WeaponData', 'CoordData', 'CollectableData', 'ProgressiveUpgradeData'
+            'EquipmentData', 'WeaponData', 'CoordData', 'CollectableData', 'ProgressiveUpgradeData', 'ArmorData'
         }:
             row = dict(symbol=symbol, id=ast.literal_eval(node.args[0]),
                        name=ast.literal_eval(node.args[1]), kind=node.func.id)
-            if node.func.id in {'EquipmentData', 'WeaponData', 'CoordData'}:
+            if node.func.id in {'EquipmentData', 'WeaponData', 'CoordData', 'ArmorData'}:
                 row['game_value'] = ast.literal_eval(node.args[2])
             items.append(row)
     locations = []

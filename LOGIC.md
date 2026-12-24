@@ -12,7 +12,7 @@ The First Person Mode Glitch In Logic option (No Glitches, Easy, Medium, Hard; N
 
 *Jump* means one of Heli-Pack or Thruster-Pack.
 
-Goal: Yeedil: Defeat Mutated Protopet, which holds the Victory event. With Randomize Megacorp Vendor off, the logic takes the Joba coordinates in place of the Spiderbot Glove. Extra Spaceship Challenge Locations adds the rows marked "Extra spaceship challenge", and Extra Hoverbike Race Locations those marked "Extra hoverbike race", and Extra Arena Challenge Locations those marked "Extra arena challenge".
+Goal: Yeedil: Defeat Mutated Protopet, which holds the Victory event. With Randomize Megacorp Vendor off, the logic takes the Joba coordinates in place of the Spiderbot Glove. Extra Spaceship Challenge Locations adds the rows marked "Extra spaceship challenge", and Extra Hoverbike Race Locations those marked "Extra hoverbike race", and Extra Arena Challenge Locations those marked "Extra arena challenge". Randomize Armor Vendor adds the rows marked "Armor vendor slot".
 
 ## Oozla
 
@@ -139,6 +139,7 @@ Reaching Tabora also needs Heli-Pack and Swingshot, on top of its coordinates.
 | Dobbo: Facility Glide End - Platinum Bolt | — | Dynamo, Glider, Swingshot | Dynamo, Glider, Swingshot | — | — |
 | Dobbo: Facility Glide Beginning - Nanotech Boost | — | Dynamo, Glider, Swingshot | Dynamo, Glider, Swingshot | — | — |
 | Dobbo: Megacorp Vendor - New Weapon | — | — | — | — | Vendor slot |
+| Dobbo: Armor Vendor - Tetrafiber Armor | — | — | — | — | Armor vendor slot |
 
 ## Hrugis Cloud
 
@@ -200,6 +201,7 @@ Reaching Tabora also needs Heli-Pack and Swingshot, on top of its coordinates.
 | Boldan: Floating Platform - Platinum Bolt | — | Gravity Boots, Levitator | Gravity Boots | — | — |
 | Boldan: Upper Dome - Platinum Bolt | — | Gravity Boots, Levitator, Swingshot | Gravity Boots, Swingshot | Gravity Boots + *Jump* | — |
 | Boldan: Fountain - Nanotech Boost | — | Levitator | — | — | — |
+| Boldan: Armor Vendor - Duraplate Armor | (Dobbo Coordinates *or* Grelbin Coordinates) | — | — | — | Armor vendor slot |
 
 ## Aranos Prison
 
@@ -231,6 +233,7 @@ Reaching Aranos Prison also needs Gravity Boots, Levitator and Infiltrator, on t
 | Snivelak: Rescue Angela | Swingshot | Dynamo, Gravity Boots, Grindboots | — | — | — |
 | Snivelak: Dynamo Platforms - Platinum Bolt | Swingshot | Dynamo, Gravity Boots, Grindboots, Heli-Pack | — | — | — |
 | Snivelak: Swingshot Tower - Nanotech Boost | Swingshot | Heli-Pack | — | — | — |
+| Snivelak: Armor Vendor - Electrosteel Armor | (Dobbo Coordinates *or* Grelbin Coordinates) | — | — | — | Armor vendor slot |
 
 ## Smolg
 
@@ -261,6 +264,7 @@ Reaching Aranos Prison also needs Gravity Boots, Levitator and Infiltrator, on t
 | Grelbin: Ice Plains - Platinum Bolt | Glider, Infiltrator | — | — | — | — |
 | Grelbin: Underwater Tunnel - Platinum Bolt | Hypnomatic | — | — | — | — |
 | Grelbin: Yeti Cave - Platinum Bolt | Glider, Hypnomatic, Infiltrator | — | — | — | — |
+| Grelbin: Armor Vendor - Carbonox Armor | — | — | — | — | Armor vendor slot; Never holds a progression item |
 
 ## Yeedil
 

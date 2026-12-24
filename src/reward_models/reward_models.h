@@ -30,6 +30,10 @@ typedef struct {
 } RMSite;
 
 #include "calibration.inc"
+#define RM_ITEMS 105 /* rm_items */
+#define RM_DURAPLATE 100
+#define RM_ARMOR_KIND 12 /* RMResolve's kind of an armor vendor's row, its key the armor (1 to 4) */
+
 typedef int (*RMResolve)(void*, int kind, int level, int key);
 typedef uint32_t (*RMAddress)(void*, uint32_t);
 
@@ -40,8 +44,10 @@ static struct {
     RMResolve resolve;
     RMAddress address;
     int enabled, ready, menu_item, menu_custom, asset_warning, active;
+    uint32_t icon_alias; /* the icon table's row rm_moves_alias changed while the armor vendor is up */
+    unsigned char icon_saved[8];
     unsigned loads, frames;
-    int handles[3][102];
+    int handles[3][RM_ITEMS];
     unsigned char overridden[4096];
     void (*preview)(void);
     void (*draw)(void);
@@ -74,7 +80,7 @@ static void rm_write(uint32_t at, int32_t value) {
 static int rm_game_item(int value) {
     unsigned i;
 
-    for (i = 1; i < 102; ++i) {
+    for (i = 1; i < RM_ITEMS; ++i) {
         if (rm_items[i].is_item && rm_items[i].value == value) {
             return (int)i;
         }
@@ -100,8 +106,51 @@ static void rm_clear_menu(void) {
     memset(&m, 0, sizeof m);
     m.size = sizeof m;
     m.model = -1;
-    rm.api->moby_model_class(rm.mod, 3291, OPENRAC_MODEL_MENU, &m);
+
+    if (rm.menu_custom == 2) {
+        rm.api->moby_model_class(rm.mod, 0, OPENRAC_MODEL_MENU, &m);
+        rm.api->moby_model_class(rm.mod, 1290, OPENRAC_MODEL_MENU, &m);
+        rm.api->moby_model_class(rm.mod, 2675, OPENRAC_MODEL_MENU, &m);
+    } else {
+        rm.api->moby_model_class(rm.mod, 3291, OPENRAC_MODEL_MENU, &m);
+    }
+
     rm.menu_custom = 0;
+}
+
+/* Whether the armor vendor (the vendor's menu in mode 3) is on screen. */
+static int rm_armor_menu(void) {
+    return rm_read(rm_addr(0x1A8BB0u)) == 5 && rm_read(rm_addr(0x21F240u) + 0x50) == 3;
+}
+
+/* The reward of the armor vendor's row under the cursor: rows of three words, an icon, the price
+ * and the armor. */
+static int rm_armor_item(void) {
+    uint32_t root = rm_addr(0x21F240u);
+    int c, n;
+    int32_t row[3];
+
+    if (!rm.enabled || !rm_armor_menu()) {
+        return -1;
+    }
+
+    c = rm_read(root + 0x80);
+    n = rm_read(root + 0x740);
+
+    if (c < 0 || c >= n || n > 128) {
+        return -1;
+    }
+
+    memcpy(row, rm.api->memory + root + 0x140 + c * 12, sizeof row);
+    return row[1] > 0 && row[2] >= 1 && row[2] <= 4
+               ? rm.resolve(rm.context, RM_ARMOR_KIND, -1, row[2])
+               : -1;
+}
+
+/* The icon of an armor vendor's row: its reward's, or the armor's own. */
+static int rm_armor_icon(int armor) {
+    int item = rm.enabled ? rm.resolve(rm.context, RM_ARMOR_KIND, -1, armor) : -1;
+    return item >= 0 && item < RM_ITEMS ? rm_items[item].icon : 0xEA92 + armor;
 }
 
 static int rm_vendor_item(void) {
@@ -175,7 +224,7 @@ static int rm_handle(int item, int profile) {
     }
 
     if (rm.handles[variant][item] == -2) {
-        return variant == 2 ? rm_handle(item, 2) : -1;
+        return variant == 2 ? rm_handle(item, 2) : item > 101 ? rm_handle(RM_DURAPLATE, profile) : -1;
     }
 
     snprintf(full, sizeof full, "reward-models/%s", path);
@@ -187,6 +236,11 @@ static int rm_handle(int item, int profile) {
         /* Models generated before the posed gloves: the gloves' own model. */
         if (variant == 2) {
             return rm_handle(item, 2);
+        }
+
+        /* Models generated before the other armors: Duraplate's. */
+        if (item > 101) {
+            return rm_handle(RM_DURAPLATE, profile);
         }
 
         if (!rm.asset_warning) {
@@ -280,14 +334,102 @@ static void rm_matrix(openrac_moby_model* out, int item, int profile, const open
     }
 }
 
+/* The armor vendor shows Ratchet in the row's armor (class 0, with 1290 and 2675 for its extra
+ * pieces). The reward is drawn in his place, as large, tilted and turning as the weapons' vendor
+ * draws it: Megacorp's adjustment (profile 0), taken from that preview's class 3291 to class 0. The
+ * game puts the middle of a preview's bounding sphere at one point of the picture, so the reward
+ * keeps its place from the middle of 3291's at the middle of his. */
+static int rm_armor_matrix(openrac_moby_model* out, int item) {
+    static const float middle[3] = {0.f, 0.f, 9.7652f}; /* class 3291's sphere, in its own units */
+    const float ammo = .02548128180f * 3.5f;            /* its scale, times the preview's */
+    uint32_t moby = (uint32_t)rm_read(rm_addr(0x21F240u) + 0x2C);
+    float sphere[3], at[3], turn, scale, c, s, d[3], k;
+    int col, row;
+
+    if (!rm_fits(moby, 0x100)) {
+        return 0;
+    }
+
+    memcpy(sphere, rm.api->memory + moby, sizeof sphere);
+    memcpy(at, rm.api->memory + moby + 0x10, sizeof at);
+    memcpy(&scale, rm.api->memory + moby + 0x2C, 4);
+    memcpy(&turn, rm.api->memory + moby + 0xF8, 4);
+
+    if (!(scale > 1e-6f) || !(scale < 1e6f)) {
+        return 0;
+    }
+
+    rm_matrix(out, item, 0, NULL);
+
+    if (out->model < 0) {
+        return 0;
+    }
+
+    for (row = 0; row < 3; ++row) {
+        d[row] = (sphere[row] / 1024.f - at[row]) / scale;
+    }
+
+    c = cosf(turn);
+    s = sinf(turn);
+    k = d[0];
+    d[0] = c * k + s * d[1];
+    d[1] = c * d[1] - s * k;
+    k = ammo / scale;
+
+    for (col = 0; col < 3; ++col) {
+        for (row = 0; row < 3; ++row) {
+            out->matrix[col * 4 + row] *= k;
+        }
+    }
+
+    for (row = 0; row < 3; ++row) {
+        out->matrix[12 + row] = d[row] + k * (out->matrix[12 + row] - middle[row]);
+
+        if (!isfinite(out->matrix[12 + row])) {
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
+static void rm_armor_draw(int item) {
+    openrac_moby_model m;
+
+    if (!rm_armor_matrix(&m, item)) {
+        rm_clear_menu();
+        return;
+    }
+
+    rm.api->moby_model_class(rm.mod, 0, OPENRAC_MODEL_MENU, &m);
+    /* His armor's extra pieces: drawn as nothing. */
+    memset(m.matrix, 0, sizeof m.matrix);
+    m.matrix[15] = 1;
+    rm.api->moby_model_class(rm.mod, 1290, OPENRAC_MODEL_MENU, &m);
+    rm.api->moby_model_class(rm.mod, 2675, OPENRAC_MODEL_MENU, &m);
+}
+
 static void rm_preview(void) {
     int item = rm_vendor_item();
     uint32_t root = rm_addr(0x21F240u), entry;
     int32_t row[6];
     rm_clear_menu();
+
+    if (rm.enabled && rm_armor_menu()) {
+        item = rm_armor_item();
+        rm.menu_item = item;
+        rm.preview();
+
+        if (item >= 0 && item < RM_ITEMS && rm_handle(item, 0) >= 0) {
+            rm.menu_custom = 2;
+        }
+
+        return;
+    }
+
     rm.menu_item = item;
 
-    if (item < 0 || item >= 102) {
+    if (item < 0 || item >= RM_ITEMS) {
         rm.preview();
         return;
     }
@@ -377,7 +519,7 @@ static void rm_draw(void) {
 
         item = rm.resolve(rm.context, rm_read(root + 0x744) ? 5 : 4, -1, key);
 
-        if (item < 0 || item >= 102) {
+        if (item < 0 || item >= RM_ITEMS) {
             continue;
         }
 
@@ -412,6 +554,13 @@ static void rm_draw(void) {
     }
 }
 
+static void rm_icon_restore(void) {
+    if (rm.icon_alias) {
+        memcpy(rm.api->memory + rm.icon_alias, rm.icon_saved, 8);
+        rm.icon_alias = 0;
+    }
+}
+
 static void rm_boundary(void* user, uint32_t phase) {
     openrac_play_status st;
     static openrac_moby objects[4096];
@@ -421,6 +570,7 @@ static void rm_boundary(void* user, uint32_t phase) {
     (void)user;
     (void)phase;
     if (!rm.enabled) {
+        rm_icon_restore();
         if (rm.menu_custom) {
             rm_clear_menu();
         }
@@ -454,9 +604,27 @@ static void rm_boundary(void* user, uint32_t phase) {
         memset(rm.handles, 0xff, sizeof rm.handles);
         memset(rm.overridden, 0, sizeof rm.overridden);
         rm.menu_custom = 0;
+        rm.icon_alias = 0; /* the level's icon table is read again */
     }
 
-    if (rm.menu_custom) {
+    /* The armor vendor's icons: another player's item's own, while its menu is up. */
+    if (rm_armor_menu()) {
+        if (!rm.icon_alias) {
+            rm.icon_alias = rm_moves_alias(rm.icon_saved);
+        }
+    } else {
+        rm_icon_restore();
+    }
+
+    if (rm.menu_custom == 2) {
+        int item = rm_armor_item();
+
+        if (item < 0 || item != rm.menu_item) {
+            rm_clear_menu();
+        } else {
+            rm_armor_draw(item);
+        }
+    } else if (rm.menu_custom) {
         int item = rm_vendor_item();
 
         if (item < 0 || item != rm.menu_item) {
@@ -540,7 +708,7 @@ static void rm_boundary(void* user, uint32_t phase) {
 
         item = rm.resolve(rm.context, kind, st.level, key);
 
-        if (item < 0 || item >= 102) {
+        if (item < 0 || item >= RM_ITEMS) {
             continue;
         }
         /* A Platinum Bolt reward at a native bolt keeps the original model, movement and effects. */

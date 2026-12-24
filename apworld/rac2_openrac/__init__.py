@@ -55,7 +55,8 @@ class Rac2World(World):
 
     def create_items(self):
         items = (ItemPool.create_planets(self) + ItemPool.create_equipment(self)
-                 + ItemPool.create_collectables(self) + ItemPool.create_upgrades(self))
+                 + ItemPool.create_collectables(self) + ItemPool.create_upgrades(self)
+                 + ItemPool.create_armors(self))
         unfilled = [loc for loc in self.multiworld.get_unfilled_locations(self.player) if not loc.is_event]
         remaining = len(unfilled) - len(items)
         if remaining < 0:

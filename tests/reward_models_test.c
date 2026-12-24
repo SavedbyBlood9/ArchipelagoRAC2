@@ -19,6 +19,7 @@ static void log_message(openrac_mod* m, int level, const char* text) {
 
 static openrac_moby object;
 static openrac_moby_model captured;
+static openrac_moby_model armor_model[3]; /* classes 0, 1290 and 2675: the armor vendor's preview */
 
 static uint32_t identity(void* context, uint32_t a) {
     (void)context;
@@ -70,8 +71,13 @@ static int slot(openrac_mod* m, int index, const openrac_moby_model* value) {
 
 static int class_model(openrac_mod* m, int cls, uint32_t scope, const openrac_moby_model* value) {
     (void)m;
-    (void)value;
-    assert(cls == 3291 && scope == OPENRAC_MODEL_MENU);
+    assert(scope == OPENRAC_MODEL_MENU);
+    assert(cls == 3291 || cls == 0 || cls == 1290 || cls == 2675);
+
+    if (cls != 3291) {
+        armor_model[cls == 0 ? 0 : cls == 1290 ? 1 : 2] = *value;
+    }
+
     return 0;
 }
 
@@ -230,6 +236,79 @@ int main(void) {
     rm_preview();
     assert(warnings == 1);
     missing_assets = 0;
+    /* The armor vendor: its row's reward in place of Ratchet, as large as at the weapons' vendor and
+     * centred where his picture is, whatever his size and turn; his armor's pieces as nothing. */
+    {
+        const uint32_t root = 0x21F240, hero = 0x520000;
+        const float at[3] = {1.f, 2.f, 3.f}, sphere[3] = {1024.f, 2048.f, 1024.f * 4.f};
+        const float scale = .5f, ammo = .02548128180f * 3.5f;
+        const int rows[2][3] = {{0xEA93, 25000, 1}, {0xEA96, 1000000, 4}};
+        openrac_moby_model weapon;
+        int turned;
+        memset(rm.handles, 0xff, sizeof rm.handles);
+        rm_write(root + 0x50, 3);
+        rm_write(root + 0x740, 2);
+        rm_write(root + 0x80, 0);
+        rm_write(root + 0x2C, (int)hero);
+        memcpy(memory + root + 0x140, rows, sizeof rows);
+        memcpy(memory + hero, sphere, sizeof sphere);
+        memcpy(memory + hero + 0x10, at, sizeof at);
+        memcpy(memory + hero + 0x2C, &scale, 4);
+
+        for (turned = 0; turned < 2; ++turned) {
+            const float turn = turned ? 1.2f : 0.f, c = cosf(turn), s = sinf(turn);
+            float x, y, z, drawn = 0, wanted = 0;
+            memcpy(memory + hero + 0xF8, &turn, 4);
+            result_item = 28;
+            rm_preview();
+            assert(rm.menu_custom == 2);
+            assert(rm_read(root + 0x140) == 0xEA93 && rm_read(root + 0x144) == 25000); /* the row is kept */
+            memset(armor_model, 0, sizeof armor_model);
+            rm_boundary(NULL, 0);
+            rm_matrix(&weapon, 28, 0, NULL); /* at the same frame of its spin */
+            assert(armor_model[0].model >= 0 && armor_model[1].matrix[0] == 0 && armor_model[2].matrix[0] == 0);
+            /* A menu matrix is of the class's units; the class's scale is the preview's. */
+            for (i = 0; i < 3; ++i) {
+                drawn += armor_model[0].matrix[i] * armor_model[0].matrix[i];
+                wanted += weapon.matrix[i] * weapon.matrix[i];
+            }
+            assert(fabsf(sqrtf(drawn) * scale - sqrtf(wanted) * ammo) < 1e-5f);
+            /* The middle the weapons' vendor shows at (its class's sphere's) lands on his sphere's. */
+            x = armor_model[0].matrix[12] - ammo / scale * weapon.matrix[12];
+            y = armor_model[0].matrix[13] - ammo / scale * weapon.matrix[13];
+            z = armor_model[0].matrix[14] - ammo / scale * (weapon.matrix[14] - 9.7652f);
+            assert(fabsf(at[0] + scale * (c * x - s * y) - 1.f) < 1e-3f);
+            assert(fabsf(at[1] + scale * (s * x + c * y) - 2.f) < 1e-3f);
+            assert(fabsf(at[2] + scale * z - 4.f) < 1e-3f);
+        }
+
+        /* Each armor has a model of its own, with Duraplate's adjustment; its icon the armor's. */
+        for (i = 1; i <= 4; ++i) {
+            const int item = rm_ap_item(402 + (int)i);
+            assert(item >= 100 && rm_items[item].icon == 0xEA92 + i);
+
+            for (before = 0; before < 9; ++before) {
+                assert(!memcmp(&rm_adjustments[before][item], &rm_adjustments[before][100], sizeof(RMAdjustment)));
+            }
+
+            result_item = item;
+            assert(rm_armor_icon(5 - (int)i) == (int)(0xEA92 + i));
+        }
+
+        result_item = -1; /* nothing known of the slot: the armor's own icon and picture */
+        assert(rm_armor_icon(2) == 0xEA94);
+        rm_preview();
+        assert(rm.menu_custom == 0 && armor_model[0].model < 0);
+        /* Off, the menu left or the setting turned off with a reward up: Ratchet's own again. */
+        result_item = 28;
+        rm_preview();
+        rm_boundary(NULL, 0);
+        assert(rm.menu_custom == 2 && armor_model[0].model >= 0);
+        rm_write(0x1A8BB0, 0);
+        rm_boundary(NULL, 0);
+        assert(rm.menu_custom == 0 && armor_model[0].model < 0 && armor_model[1].model < 0);
+        rm_write(root + 0x50, 0);
+    }
     /* Calibrated upgrade inheritance keeps Heavy Lancer independent and all upgraded meshes distinct. */
 
     for (i = 0; i < 9; ++i) {

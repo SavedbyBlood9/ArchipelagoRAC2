@@ -169,7 +169,8 @@ def render(Items, Planets):
         'Megacorp Vendor off, the logic takes the Joba coordinates in place of the Spiderbot Glove. '
         'Extra Spaceship Challenge Locations adds the rows marked "Extra spaceship challenge", and Extra '
         'Hoverbike Race Locations those marked "Extra hoverbike race", and Extra Arena Challenge '
-        'Locations those marked "Extra arena challenge".',
+        'Locations those marked "Extra arena challenge". Randomize Armor Vendor adds the rows marked '
+        '"Armor vendor slot".',
         '',
     ]
     for planet in Planets.LOGIC_PLANETS:
@@ -185,7 +186,11 @@ def render(Items, Planets):
             always = sets[3]
             cells = [describe(always)] + [extra(sets[level], always) for level in range(3)]
             other = []
-            if loc.enable_if is not None:
+            if ': Armor Vendor' in loc.name:
+                other.append('Armor vendor slot')
+                if loc.no_progression:
+                    other.append('Never holds a progression item')
+            elif loc.enable_if is not None:
                 other.append('Extra hoverbike race' if 'Hoverbike Race' in loc.name
                              else 'Extra arena challenge' if ': Arena ' in loc.name else 'Extra spaceship challenge')
             if loc.is_vendor:

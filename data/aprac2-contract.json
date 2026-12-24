@@ -845,6 +845,34 @@
       "id": 402,
       "name": "Armor Upgrade",
       "kind": "ProgressiveUpgradeData"
+    },
+    {
+      "symbol": "TETRAFIBER_ARMOR",
+      "id": 403,
+      "name": "Tetrafiber Armor",
+      "kind": "ArmorData",
+      "game_value": 1
+    },
+    {
+      "symbol": "DURAPLATE_ARMOR",
+      "id": 404,
+      "name": "Duraplate Armor",
+      "kind": "ArmorData",
+      "game_value": 2
+    },
+    {
+      "symbol": "ELECTROSTEEL_ARMOR",
+      "id": 405,
+      "name": "Electrosteel Armor",
+      "kind": "ArmorData",
+      "game_value": 3
+    },
+    {
+      "symbol": "CARBONOX_ARMOR",
+      "id": 406,
+      "name": "Carbonox Armor",
+      "kind": "ArmorData",
+      "game_value": 4
     }
   ],
   "locations": [
@@ -1831,6 +1859,38 @@
       "vendor": true,
       "enabled_when": null,
       "flag": "lambda ram: ram.secondary_inventory + Items.WALLOPER.offset"
+    },
+    {
+      "symbol": "DOBBO_ARMOR_VENDOR",
+      "id": 350,
+      "name": "Dobbo: Armor Vendor - Tetrafiber Armor",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['randomize_armor_vendor']",
+      "flag": null
+    },
+    {
+      "symbol": "BOLDAN_ARMOR_VENDOR",
+      "id": 351,
+      "name": "Boldan: Armor Vendor - Duraplate Armor",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['randomize_armor_vendor']",
+      "flag": null
+    },
+    {
+      "symbol": "SNIVELAK_ARMOR_VENDOR",
+      "id": 352,
+      "name": "Snivelak: Armor Vendor - Electrosteel Armor",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['randomize_armor_vendor']",
+      "flag": null
+    },
+    {
+      "symbol": "GRELBIN_ARMOR_VENDOR",
+      "id": 353,
+      "name": "Grelbin: Armor Vendor - Carbonox Armor",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['randomize_armor_vendor']",
+      "flag": null
     },
     {
       "symbol": "BARLOW_HOVERBIKE_RACE_2",

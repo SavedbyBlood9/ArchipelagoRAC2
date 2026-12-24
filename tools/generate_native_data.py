@@ -68,6 +68,9 @@ def generate(source, root):
         locations=sorted([r for r in data['locations'] if r['vendor'] and first<=r['id']<=last],key=lambda r:r['id'])
         data['vendors'][label]=[dict(location=r['id'],item=w.offset,planet=loc_planets[r['symbol']],model=w.oclass_id)
                                 for r,w in zip(locations,weapons)]
+    # The armor vendor's slots: each armor's, on the planet that starts selling it.
+    locations=sorted([r for r in data['locations'] if r['symbol'].endswith('_ARMOR_VENDOR')],key=lambda r:r['id'])
+    data['armor_vendor']=[dict(location=r['id'],armor=a.level,planet=loc_planets[r['symbol']]) for r,a in zip(locations,items.ARMORS)]
     data['extended_pairs']={str(key):[base.offset,upgraded.offset] for key,(base,upgraded) in xp._EXTENDED_UPGRADES.items()}
     text=json.dumps(data,separators=(',',':'),ensure_ascii=True)
     (root/'src/native_data.hpp').write_text('// Generated source facts by tools/generate_native_data.py. No disc bytes.\n#pragma once\ninline constexpr const char* kNativeData = R"APDATA('+text+')APDATA";\n',encoding='utf-8',newline='\n')

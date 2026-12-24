@@ -3,7 +3,8 @@ FORMAT = 1
 GAME = 'Ratchet & Clank 2'
 OPTION_KEYS = (
     'death_link', 'starting_weapons', 'randomize_megacorp_vendor',
-    'randomize_gadgetron_vendor', 'exclude_very_expensive_items', 'skip_wupash_nebula',
+    'randomize_gadgetron_vendor', 'randomize_armor_vendor', 'progressive_armor',
+    'exclude_very_expensive_items', 'skip_wupash_nebula',
     'enable_bolt_multiplier', 'no_revisit_reward_change', 'no_kill_reward_degradation',
     'no_arena_reward_degradation',
     'free_challenge_selection', 'nanotech_xp_multiplier', 'weapon_xp_multiplier',

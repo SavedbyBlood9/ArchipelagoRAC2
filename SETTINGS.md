@@ -8,6 +8,8 @@ USA v1.01 and PAL SCES_516.07 share the same YAML template. All 15 scalar game o
 | starting_weapons | Original four selection modes; native delivery through indexed starting-item history |
 | randomize_megacorp_vendor | Original pool; a planet's checks are for sale at every planet's vendor once that planet is on the ship's map (its coordinates received, or you are on it), an open vendor at once; then ammo in the same list, and base weapon prices |
 | randomize_gadgetron_vendor | Original pool plus independent purchases, for sale once Barlow is on the ship's map; then ammo in the same list |
+| randomize_armor_vendor | The four armors as items (the best received worn) and four slots at the armor vendors, each for sale once the planet that starts selling its armor is on the ship's map; the 1,000,000 bolt slot never holds a progression item |
+| progressive_armor | With randomize_armor_vendor: four Armor Upgrades in the pool in place of the four armors, each giving the armor after the one worn; an upgrade in an armor vendor's slot shows that next armor's model, icon and description |
 | exclude_very_expensive_items | Original RYNO II/Zodiac placement rules |
 | skip_wupash_nebula | Native completion flag before travel |
 | enable_bolt_multiplier | Native kill reward callback temporarily enables the multiplier outside NG+ |

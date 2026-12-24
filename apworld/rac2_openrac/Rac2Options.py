@@ -36,6 +36,21 @@ class RandomizeMegacorpVendor(Toggle):
     display_name = "Randomize Megacorp Vendor"
 
 
+class RandomizeArmorVendor(Toggle):
+    """ Randomize what items appear at the armor vendors, and add the four armors to the item pool. The best armor
+    you have received is worn. Each of the four slots is for sale at every armor vendor once you have the coordinates
+    of the planet that starts selling it (Dobbo, Boldan, Snivelak and Grelbin), for the armor's own price. The
+    1,000,000 bolt slot never holds an item needed to finish the game."""
+    display_name = "Randomize Armor Vendor"
+
+
+class ProgressiveArmor(Toggle):
+    """ With Randomize Armor Vendor: the item pool has four Armor Upgrades in place of the four armors. Each one gives
+    you the next armor: Tetrafiber, Duraplate, Electrosteel, then Carbonox. Does nothing without Randomize Armor
+    Vendor."""
+    display_name = "Progressive Armor"
+
+
 class ExcludeVeryExpensiveItems(DefaultOnToggle):
     """Exclude RYNO II and Zodiac from the randomization leaving them at their vanilla locations.
     This will only take effect if the corresponding vendors are randomized"""
@@ -147,6 +162,8 @@ class Rac2Options(PerGameCommonOptions):
     starting_weapons: StartingWeapons
     randomize_megacorp_vendor: RandomizeMegacorpVendor
     randomize_gadgetron_vendor: RandomizeGadgetronVendor
+    randomize_armor_vendor: RandomizeArmorVendor
+    progressive_armor: ProgressiveArmor
     exclude_very_expensive_items: ExcludeVeryExpensiveItems
     skip_wupash_nebula: SkipWupashNebula
     enable_bolt_multiplier: EnableBoltMultiplier

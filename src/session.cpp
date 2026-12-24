@@ -25,6 +25,8 @@ const Option kOptions[] = {
     {"starting_weapons", 0, 0, 3},
     {"randomize_megacorp_vendor", 0, 0, 1},
     {"randomize_gadgetron_vendor", 0, 0, 1},
+    {"randomize_armor_vendor", 0, 0, 1},
+    {"progressive_armor", 0, 0, 1},
     {"exclude_very_expensive_items", 1, 0, 1},
     {"skip_wupash_nebula", 1, 0, 1},
     {"enable_bolt_multiplier", 0, 0, 1},
