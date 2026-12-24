@@ -680,6 +680,14 @@ int main(int argc,char** argv){
                     if(k<7){int x=117+8*static_cast<int>(std::strlen(parts[k]));while(x<=397){lines+=' ';x+=8;}lines+='\x01';}
                 }
                 text(0x2FDA);require(text_at(text(0x2FDF))==lines);require(text_at(text(m.line)).empty());
+                // The race won, not its platinum bolt: "All Rings: X" on line 6, over the game's reward
+                // line (its bolts); the bolt got too: the game's own texts.
+                const bool had55=game.journal.checks.count(55);game.journal.checks.insert(55);
+                std::string won=lines.substr(0,lines.find("Reward: "))+"All Rings: Glider (Friend)";
+                text(0x2FDA);require(text_at(text(0x2FDF))==won);
+                require(text_at(text(m.line))==text_at(original_text(m.line)));
+                game.journal.checks.insert(51);text(0x2FDA);require(text_at(text(0x2FDF))=="Race");
+                game.journal.checks.erase(51);if(!had55)game.journal.checks.erase(55);
                 for(int c=0;c<1024;++c)memory[0x2A2DB0+c]=0;}}
         // The Giant Clank pads and Maktar's portal: their notice, then the reward; the first race on
         // Joba: its location's item before the bolts it pays.

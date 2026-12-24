@@ -583,7 +583,8 @@ size_t box_pad(const uint8_t* glyphs,int x){
 // The race's menu (NTSC): its description's ids (Feltzin's, Hrugis Cloud's, Gorn's). The reward line
 // is drawn 111 below the description's top, its 7th line (16 each), at the box's bottom: a second
 // line ("All Rings: X") fell out of the box. So both go in the description, ending on its line 7
-// (from 0), and the reward line is empty.
+// (from 0), and the reward line is empty. The race won and its platinum bolt not, the reward line is the
+// game's own (its bolts), and "All Rings: X" ends the description on the line above it.
 constexpr int kRaceText[3]={0x2FDF,0x2FEB,0x2FF2};
 constexpr int kRaceSlots=4,kRaceLastLine=7;
 // `next` after `out` (its x and line) from the box's line `target`, a line of its own.
@@ -595,13 +596,16 @@ bool race_add(const uint8_t* glyphs,std::string& out,int& x,int& line,const std:
 }
 // `text` (the race's description), then `reward` and `rings` each from a line of its own, the last
 // ending on the box's line 7: the reward from line 6, or higher when a name takes two lines; false
-// when they do not fit (a longer description, or more than the slots hold).
+// when they do not fit (a longer description, or more than the slots hold). `reward` empty: `rings`
+// alone, ending on line 6 (the game's reward line is drawn as line 7).
 bool race_lines(const uint8_t* glyphs,const std::string& text,const std::string& reward,const std::string& rings,std::string& out){
+    const int last=reward.empty()?kRaceLastLine-1:kRaceLastLine;
     for(int first=kRaceLastLine-1;first>0;--first){
         out=text;int line;int x=box_end(glyphs,out,line);
         if(line>=first)return false;
-        if(!race_add(glyphs,out,x,line,reward,first)||!race_add(glyphs,out,x,line,rings,line+1))return false;
-        if(line<=kRaceLastLine)return line==kRaceLastLine&&out.size()<96u*kRaceSlots;
+        if(!reward.empty()&&!race_add(glyphs,out,x,line,reward,first))return false;
+        if(!race_add(glyphs,out,x,line,rings,reward.empty()?first:line+1))return false;
+        if(line<=last)return line==last&&out.size()<96u*kRaceSlots;
     }
     return false;
 }
@@ -796,20 +800,23 @@ int32_t Runtime::text(int32_t id){
                 if(const int32_t at=text_put_long(out))return at;
             }
         }
-        // The race (NTSC), its location and its platinum bolt's still to be checked: its description
-        // ends with both reward lines, and its reward line is empty (race_lines).
+        // The race (NTSC), its platinum bolt's location still to be checked: its description ends with
+        // both reward lines, and its reward line is empty; its own location checked (or not in the
+        // pool), with "All Rings: X" alone, over the game's reward line (race_lines).
         if(challenge_case_==3&&v=="ntsc"&&(id==kRaceText[planet]||id==disc->reward_line)){
             const char* text=text_of(kRaceText[planet]);
             const char* line=text_of(disc->reward_line);
             const int location=kChallengeLocations[planet][2],bolt=kRacePlatinumLocations[planet];
             const uint8_t* glyphs=box_glyphs();
-            const std::string name=location_open(location)?location_reward(location):"";
+            const bool open=location_open(location);
+            const std::string name=open?location_reward(location):"";
             const std::string bolt_name=location_open(bolt)?location_reward(bolt):"";
-            if(glyphs&&text&&line&&!name.empty()&&!bolt_name.empty()){
+            if(glyphs&&text&&line&&(!open||!name.empty())&&!bolt_name.empty()){
                 const char* number=std::strchr(line,'%');
-                const std::string reward=std::string(line,number?static_cast<size_t>(number-line):0)+name;
+                const std::string reward=open?std::string(line,number?static_cast<size_t>(number-line):0)+name:"";
                 std::string race;
                 if(race_lines(glyphs,text,reward,"All Rings: "+bolt_name,race)){
+                    if(id!=kRaceText[planet]&&!open)return text_(id);
                     if(const int32_t at=id==kRaceText[planet]?text_put_wide(race,kRaceSlots):text_put(""))return at;
                 }
             }
