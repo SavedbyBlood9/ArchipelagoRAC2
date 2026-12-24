@@ -12,7 +12,7 @@ class LocationData(NamedTuple):
     checked_flag_address: Optional[Callable[["Addresses"], int]] = None
     enable_if: Optional[Callable[[Dict[str, Any]], bool]] = None
     is_vendor: bool = False
-    no_progression: bool = False  # never holds an item needed to finish
+    very_expensive: bool = False  # holds an item needed to finish only with Exclude Very Expensive Items off
 
 
 """ Oozla """
@@ -475,7 +475,7 @@ SNIVELAK_ARMOR_VENDOR = LocationData(
 GRELBIN_ARMOR_VENDOR = LocationData(
     353, "Grelbin: Armor Vendor - Carbonox Armor",
     enable_if=lambda options_dict: options_dict["randomize_armor_vendor"],
-    no_progression=True, # 1,000,000 bolts
+    very_expensive=True, # 1,000,000 bolts
 )
 
 # Keep in correct order

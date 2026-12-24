@@ -71,7 +71,8 @@ class WorldTest(unittest.TestCase):
                     self.assertEqual(data['nanotech_xp_multiplier'],20)
 
     def test_armor_vendor(self):
-        # The armors in the pool, a place at each slot, and the 1,000,000 bolt one never progression.
+        # The armors in the pool, a place at each slot, and the 1,000,000 bolt one progression only with
+        # Exclude Very Expensive Items off.
         armors={'Tetrafiber Armor','Duraplate Armor','Electrosteel Armor','Carbonox Armor'}
         from BaseClasses import CollectionState
         for seed in range(12):
@@ -92,9 +93,23 @@ class WorldTest(unittest.TestCase):
                 self.assertTrue(multi.can_beat_game())
                 dear=multi.get_location('Grelbin: Armor Vendor - Carbonox Armor',1)
                 self.assertFalse(dear.item.advancement)
+                self.assertFalse(dear.item_rule(world.create_item('Swingshot')))
                 data=world.fill_slot_data()
                 self.assertTrue({350,351,352,353}<=set(data['openrac']['active_locations']))
                 self.assertFalse({350,351,352,353}&set(multi.worlds[2].fill_slot_data()['openrac']['active_locations']))
+
+    def test_very_expensive_armor_slot(self):
+        # Exclude Very Expensive Items off: the 1,000,000 bolt slot may hold an item needed, and does in some seeds.
+        needed=0
+        for seed in range(40):
+            multi=setup_multiworld(Rac2World,seed=seed,options=dict(randomize_armor_vendor=True,exclude_very_expensive_items=False))
+            multi.seed_name='armor-test'
+            dear=multi.get_location('Grelbin: Armor Vendor - Carbonox Armor',1)
+            self.assertTrue(dear.item_rule(multi.worlds[1].create_item('Swingshot')))
+            distribute_items_restrictive(multi)
+            self.assertTrue(multi.can_beat_game())
+            needed+=dear.item.advancement
+        self.assertGreater(needed,0)
 
     def test_progressive_armor(self):
         # Four Armor Upgrades in place of the armors, less those started with; nothing without the vendor's option.

@@ -40,7 +40,7 @@ class RandomizeArmorVendor(Toggle):
     """ Randomize what items appear at the armor vendors, and add the four armors to the item pool. The best armor
     you have received is worn. Each of the four slots is for sale at every armor vendor once you have the coordinates
     of the planet that starts selling it (Dobbo, Boldan, Snivelak and Grelbin), for the armor's own price. The
-    1,000,000 bolt slot never holds an item needed to finish the game."""
+    1,000,000 bolt slot holds an item needed to finish the game only with Exclude Very Expensive Items off."""
     display_name = "Randomize Armor Vendor"
 
 
@@ -53,7 +53,8 @@ class ProgressiveArmor(Toggle):
 
 class ExcludeVeryExpensiveItems(DefaultOnToggle):
     """Exclude RYNO II and Zodiac from the randomization leaving them at their vanilla locations.
-    This will only take effect if the corresponding vendors are randomized"""
+    This will only take effect if the corresponding vendors are randomized.
+    With Randomize Armor Vendor, it also keeps items needed to finish the game out of the 1,000,000 bolt armor slot."""
     display_name = "Exclude Very Expensive Items"
 
 
