@@ -81,6 +81,7 @@ int32_t original_text(int32_t id){
     char text[128];
     // Feltzin's first challenge's description: longer than a slot, as Hrugis Cloud's is.
     if(id==0x2FDB||id==0xEFF||id==0x2E71)std::snprintf(text,sizeof text,"Story%0*d",110,0);
+    else if(id==(disc_version=="ntsc"?0x2797:0x12E9))std::snprintf(text,sizeof text,"Trade %%d crystals for %%d bolts.");
     else if(id==0x2FDF)std::snprintf(text,sizeof text,"Race"); // Feltzin's race's description (NTSC)
     else if(id>=0x1000&&id<0x1000+56)std::snprintf(text,sizeof text,"Item%d",id-0x1000);
     else if(id==kPrompt)std::snprintf(text,sizeof text,"Buy the Item39 for %%d bolts?");
@@ -269,9 +270,9 @@ int main(int argc,char** argv){
         require(!hook_refused&&!hooks.count("Moby_ItemRewardTrigger_Update"));
         trigger_missing=false;hooks.clear();
     }
-    {   // Show what locations give off: the game's own words, Text_ById not taken.
+    {   // Show what locations give off: Text_ById is taken for the Mystics' offer alone.
         rac2ap::Bridge b;rac2ap::Runtime quiet(&api,nullptr,b);quiet.show_rewards=false;quiet.install();
-        require(!hooks.count("Text_ById"));hooks.clear();
+        require(hooks.count("Text_ById"));hooks.clear();
     }
 #ifdef OPENRAC_UI_LIST
     api.api_minor=43;api.ui_page=ui_page;api.ui_specials_item=ui_specials;api.ui_set=ui_set;
@@ -307,12 +308,12 @@ int main(int argc,char** argv){
     json identity={{"seed","seed"},{"team",0},{"slot",1}};
     json options={{"skip_wupash_nebula",1},{"nanotech_xp_multiplier",600},{"weapon_xp_multiplier",30},
                   {"extend_weapon_progression",1},{"death_link",1},
-                  {"enable_bolt_multiplier",1},{"no_kill_reward_degradation",1},{"no_arena_reward_degradation",1},{"no_revisit_reward_change",1},
+                  {"enable_bolt_multiplier",1},{"no_kill_reward_degradation",1},{"no_arena_reward_degradation",1},{"challenge_mode_bolt_rewards",1},{"no_revisit_reward_change",1},
                   {"free_challenge_selection",1},{"first_person_mode_glitch_in_logic",3},{"extra_arena_challenge_locations",1},
                   {"randomize_megacorp_vendor",1},{"randomize_gadgetron_vendor",1},{"randomize_armor_vendor",1},
                   {"openrac",{{"active_locations",{10,11,12,13,14,20,21,22,120,130,32,33,31,40,41,50,51,54,55,61,70,86,90,91,110,111,121,141,143,172,180,181,182,191,300,301,324,331,350,351,352,353}}}}};
     const bool default_options=argc>2&&std::string(argv[2])=="--default-options";
-    if(default_options){options["free_challenge_selection"]=0;options["no_revisit_reward_change"]=0;options["no_arena_reward_degradation"]=0;}
+    if(default_options){options["free_challenge_selection"]=0;options["no_revisit_reward_change"]=0;options["no_arena_reward_degradation"]=0;options["challenge_mode_bolt_rewards"]=0;}
     json state={{"connected",true},{"synced",true},{"identity",identity},{"options",options},
                 {"items",json::array({{{"item",10}},{{"item",304}},{{"item",301}},{{"item",302}},{{"item",303}},{{"item",401}}})}};
     openrac_play_status status{};status.size=sizeof status;status.level=24;status.phase=OPENRAC_PLAY_PLAYING;status.loads=1;
@@ -324,6 +325,52 @@ int main(int argc,char** argv){
     // buffer stamped, on Aranos, it binds.
     game.changed_save();
     status.level=0;game.step(state,status);require(game.active());status.level=24;require(memory[0x1A7AF8+36]==1);require(bolts()==10000);
+    {   // Challenge Mode Bolt Rewards: the races' and ships' prize tables ten times the game's, once however
+        // often the level begins, and the game's in challenge mode (its own ten times); without the option, or
+        // with anything else there, left alone.
+        struct Prizes{int level;uint32_t at[3],stride;std::vector<std::vector<int32_t>> rows;};
+        const std::vector<Prizes> all={
+            {4,{0x2C63C8,0x2C6248,0x2C64C8},64,{{0,250,250},{2000,750,250},{3000,1000,350},{4000,1200,400},{6000,2000,750}}},
+            {5,{0x1B13F8,0x1B1408,0x1B1398},12,{{0,1675,550},{5500,1825,600},{6500,2150,700},{8000,2650,875}}},
+            {10,{0x1B1448,0x1B1458,0x1B13E8},12,{{0,2900,900},{9000,3000,1000},{10000,3250,1100},{11000,3650,1200}}},
+            {11,{0x2B6D48,0x2B6BC8,0x2B6E48},64,{{0,400,400},{4000,1200,400},{5000,1750,600},{6000,2000,750},{8000,2750,900}}},
+            {15,{0x1B15D8,0x1B15E8,0x1B1588},12,{{0,6500,2250},{25000,8250,2750},{30000,10000,3250},{35000,11750,3750}}}};
+        const int level_was=status.level;
+        for(const auto& t:all){
+            uint8_t* base=memory.data()+t.at[disc_version=="pal"?1:disc_version=="ntsc2"?2:0];
+            const std::vector<uint8_t> keep(base,base+t.stride*t.rows.size());
+            const auto cell=[&](std::size_t i,int n){int32_t x;std::memcpy(&x,base+i*t.stride+4*n,4);return x;};
+            for(std::size_t i=0;i<t.rows.size();++i)std::memcpy(base+i*t.stride,t.rows[i].data(),12);
+            for(int pass=0;pass<3;++pass){
+                memory[0x1A7A0A]=pass==2;status.level=t.level;++status.loads;game.step(state,status);
+                for(std::size_t i=0;i<t.rows.size();++i)for(int n=0;n<3;++n)
+                    require(cell(i,n)==t.rows[i][n]*(default_options||pass==2?1:10));
+            }
+            memory[0x1A7A0A]=0;const int32_t other=123;std::memcpy(base+4,&other,4);
+            ++status.loads;game.step(state,status);require(cell(0,1)==123&&cell(1,0)==t.rows[1][0]);
+            std::copy(keep.begin(),keep.end(),base);
+        }
+        require(((int32_t(*)(int32_t))hooks.at("Arena_Prize"))(2)==(default_options?1002:10020));
+        // Tabora's and Grelbin's Mystics: a sale (the count to 0, its 1,000 bolts each paid) is paid ten
+        // times and offered at that; not a trade, a load, another level, or challenge mode's own.
+        const int32_t bolts_was=bolts();const int times=default_options?1:10;
+        const auto put=[](int32_t v){std::memcpy(memory.at(0x1A79F8),&v,4);};
+        const auto sale=[&](int before,int after,int level,int load,int32_t paid,int32_t want){
+            memory[0x1A79F8+0x22]=static_cast<uint8_t>(before);put(500);status.level=level;++status.loads;game.step(state,status);
+            const int32_t from=bolts();memory[0x1A79F8+0x22]=static_cast<uint8_t>(after);put(from+paid);status.loads+=load;
+            game.step(state,status);require(bolts()==from+want);game.step(state,status);require(bolts()==from+want);};
+        const auto offer=[]{return text_at(((int32_t(*)(int32_t))hooks.at("Text_ById"))(disc_version=="ntsc"?0x2797:0x12E9));};
+        for(int level:{8,19}){
+            sale(7,0,level,0,7000,7000*times);sale(7,0,level,0,7020,7020+7000*(times-1));
+            sale(16,0,level,0,0,0);sale(20,4,level,0,20,20);sale(7,0,level,1,7000,7000);sale(7,0,1,0,7000,7000);
+            memory[0x1A7A0A]=1;sale(7,0,level,0,70000,70000);require(offer()=="Trade %d crystals for %d bolts.");
+            memory[0x1A7A0A]=0;
+            for(bool show:{false,true}){game.show_rewards=show;
+                require(offer()==(default_options?"Trade %d crystals for %d bolts.":"Trade %d crystals for %d0 bolts."));}
+        }
+        put(bolts_was);
+        status.level=level_was;++status.loads;game.step(state,status);
+    }
     if(default_options){
         // Extra Arena Challenge Locations alone: the arenas' (index 0), not the races' or ships'.
         require(decision(OPENRAC_PLAY_QUERY_CHALLENGE_AVAILABLE,0,1,0)==1);
@@ -883,12 +930,13 @@ int main(int argc,char** argv){
              char* times=reinterpret_cast<char*>(memory.data()+(d.index==0x1B0934?0x1B1398:0x1B1328));
              std::memcpy(times,"%s %d",6);
              const auto ask=[&](int challenge){const std::string word=text_at(text(prize_word));text(1);
-                 require(word==hex(prize_word)&&arena_prize(challenge)==1000+challenge);};
+                 require(word==hex(prize_word)&&arena_prize(challenge)==10*(1000+challenge));};
              const auto box=[&]{return text_at(text(times_word));};
              ask(2);require(won==1&&std::strcmp(times,"%s %d")==0);
              require(box()=="Bow (Friend)"&&won==0&&std::strcmp(times,"%s")==0);
              text(1);require(std::strcmp(times,"%s %d")==0);
-             require(arena_prize(2)==1002&&won==0); // asked at a win: the count is the game's
+             memory[0x1A7A0A]=1;require(arena_prize(2)==1002);memory[0x1A7A0A]=0; // challenge mode: the game's own ten times
+             require(arena_prize(2)==10020&&won==0); // asked at a win: the count is the game's
              ask(2);game.step(state,status);require(won==0&&box()==hex(times_word)); // no box drawn
              ask(1);require(won==0&&box()==hex(times_word)); // no item known: the game's
              ask(0);require(won==0&&box()==hex(times_word)); // the story's

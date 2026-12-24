@@ -226,6 +226,11 @@ private:
     void scan();
     void initialize();
     void apply_options();
+    bool prizes_raised() const;
+    void raise_prizes();
+    void crystal_sale(const openrac_play_status& st);
+    int32_t crystal_offer(int32_t id);
+    int sale_crystals_=0;int32_t sale_bolts_=0;unsigned sale_loads_=~0u;
     void publish();
     void deaths(const json& state,const openrac_play_status& status);
     void view(uint32_t addr,uint8_t shown,int location=-1);

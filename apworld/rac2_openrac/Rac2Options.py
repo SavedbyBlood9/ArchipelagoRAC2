@@ -94,6 +94,14 @@ class NoArenaRewardDegradation(Toggle):
     display_name = "Remove Arena Rewards Degradation"
 
 
+class ChallengeModeBoltRewards(Toggle):
+    """In the vanilla game, arena challenges, hoverbike races and spaceship challenges pay ten times as many bolts in
+    challenge mode (New Game+). Enabling this option makes them pay that from the start, without challenge mode.
+    So do the Mystics who buy crystals on Tabora and moonstones on Grelbin (10,000 bolts each, not 1,000).
+    Winning one again still pays less each time."""
+    display_name = "Challenge Mode Bolt Rewards"
+
+
 class FreeChallengeSelection(Toggle):
     """Makes all hoverbike and spaceship challenges selectable right away, which means you don't have to win a
     challenge to access the next one."""
@@ -171,6 +179,7 @@ class Rac2Options(PerGameCommonOptions):
     no_revisit_reward_change: NoRevisitRewardChange
     no_kill_reward_degradation: NoKillRewardDegradation
     no_arena_reward_degradation: NoArenaRewardDegradation
+    challenge_mode_bolt_rewards: ChallengeModeBoltRewards
     free_challenge_selection: FreeChallengeSelection
     nanotech_xp_multiplier: NanotechExperienceMultiplier
     weapon_xp_multiplier: WeaponExperienceMultiplier

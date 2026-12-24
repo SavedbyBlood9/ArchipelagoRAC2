@@ -96,6 +96,12 @@ Ratchet & Clank 2:
   # Arena bolts are a fixed amount either way.
   no_arena_reward_degradation: false
 
+  # In the vanilla game, arena challenges, hoverbike races and spaceship challenges pay ten times as many bolts in
+  # challenge mode (New Game+). Enabling this option makes them pay that from the start, without challenge mode.
+  # So do the Mystics who buy crystals on Tabora and moonstones on Grelbin (10,000 bolts each, not 1,000).
+  # Winning one again still pays less each time.
+  challenge_mode_bolt_rewards: false
+
   # Makes all hoverbike and spaceship challenges selectable right away, which means you don't have to win a
   # challenge to access the next one.
   free_challenge_selection: false

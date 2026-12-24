@@ -6,7 +6,7 @@ OPTION_KEYS = (
     'randomize_gadgetron_vendor', 'randomize_armor_vendor', 'progressive_armor',
     'exclude_very_expensive_items', 'skip_wupash_nebula',
     'enable_bolt_multiplier', 'no_revisit_reward_change', 'no_kill_reward_degradation',
-    'no_arena_reward_degradation',
+    'no_arena_reward_degradation', 'challenge_mode_bolt_rewards',
     'free_challenge_selection', 'nanotech_xp_multiplier', 'weapon_xp_multiplier',
     'extra_spaceship_challenge_locations', 'extra_hoverbike_race_locations',
     'extra_arena_challenge_locations',
