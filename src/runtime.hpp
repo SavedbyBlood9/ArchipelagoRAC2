@@ -137,6 +137,9 @@ private:
     int clank_skip_ticks_=0,clank_skip_level_=-1;
     void endako_apartment(const openrac_play_status& st);
     bool endako_done_=false;int endako_ticks_=-1;
+    void endako_clank_end(const openrac_play_status& st);
+    void pad_tick(const openrac_play_status& st,int& ticks,int a,int b,const float* pad,const char* line);
+    int clank_end_done_=-1,clank_end_ticks_=-1;uint32_t clank_end_loads_=0xFFFFFFFFu;
     int32_t raritanium_last_=-1;unsigned raritanium_loads_=~0u;
     bool planet_listed(int planet)const;
     void map_unique();
