@@ -492,9 +492,20 @@ def todano_rocket_silo_nt_rule(state: CollectionState, player: int) -> bool:
 
 
 def armor_vendor_rule(state: CollectionState, player: int) -> bool:
-    # Every armor vendor sells the open planets' slots. Dobbo's and Grelbin's stand where the ship
-    # lands; Boldan's and Snivelak's are far into the level.
-    return state.has_any(["Dobbo Coordinates", "Grelbin Coordinates"], player)
+    # Every armor vendor sells the open planets' slots, so one the player can reach is enough. Dobbo's
+    # stands where the ship lands, Boldan's is behind the gate, Snivelak's at the bridge, and Grelbin's
+    # behind a locked door.
+    return (state.has("Dobbo Coordinates", player)
+            or (state.has("Boldan Coordinates", player)
+                and can_levitate(state, player))
+            or (state.has("Snivelak Coordinates", player)
+                and can_swingshot(state, player)
+                and can_grind(state, player)
+                and can_dynamo(state, player)
+                and can_gravity(state, player))
+            or (state.has("Grelbin Coordinates", player)
+                and can_glide(state, player)
+                and can_infiltrate(state, player)))
 
 
 def boldan_find_fizzwidget_rule(state: CollectionState, player: int) -> bool:

@@ -473,7 +473,7 @@ SNIVELAK_ARMOR_VENDOR = LocationData(
     enable_if=lambda options_dict: options_dict["randomize_armor_vendor"],
 )
 GRELBIN_ARMOR_VENDOR = LocationData(
-    353, "Grelbin: Armor Vendor - Carbonox Armor",
+    353, "Grelbin: Armor Vendor - Carbonox Armor", armor_vendor_rule,
     enable_if=lambda options_dict: options_dict["randomize_armor_vendor"],
     very_expensive=True, # 1,000,000 bolts
 )

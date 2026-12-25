@@ -83,12 +83,6 @@ class WorldTest(unittest.TestCase):
                 names=[item.name for item in multi.itempool if item.player==1]
                 self.assertTrue(all(names.count(a)==1 for a in armors))
                 self.assertFalse(any(item.name in armors for item in multi.itempool if item.player==2))
-                boldan=multi.get_location('Boldan: Armor Vendor - Duraplate Armor',1)
-                state=CollectionState(multi)
-                state.collect(world.create_item('Boldan Coordinates'),True)
-                self.assertFalse(boldan.access_rule(state) and not state.has_any(['Dobbo Coordinates','Grelbin Coordinates'],1))
-                state.collect(world.create_item('Grelbin Coordinates'),True)
-                self.assertTrue(boldan.can_reach(state))
                 distribute_items_restrictive(multi)
                 self.assertTrue(multi.can_beat_game())
                 dear=multi.get_location('Grelbin: Armor Vendor - Carbonox Armor',1)
@@ -97,6 +91,29 @@ class WorldTest(unittest.TestCase):
                 data=world.fill_slot_data()
                 self.assertTrue({350,351,352,353}<=set(data['openrac']['active_locations']))
                 self.assertFalse({350,351,352,353}&set(multi.worlds[2].fill_slot_data()['openrac']['active_locations']))
+
+    def test_armor_vendor_reach(self):
+        # A slot takes its planet's coordinates and one armor vendor the player can reach: Dobbo's with nothing,
+        # Boldan's with the Levitator, Snivelak's and Grelbin's with theirs. Without one of those, none.
+        from BaseClasses import CollectionState
+        multi=setup_multiworld(Rac2World,seed=1,options=dict(randomize_armor_vendor=True))
+        world=multi.worlds[1]
+        slots={planet:multi.get_location(f'{planet}: Armor Vendor - {armor} Armor',1) for planet,armor in
+               (('Dobbo','Tetrafiber'),('Boldan','Duraplate'),('Snivelak','Electrosteel'),('Grelbin','Carbonox'))}
+        reach={'Dobbo':(),'Boldan':('Levitator',),'Snivelak':('Swingshot','Grindboots','Dynamo','Gravity Boots'),
+               'Grelbin':('Glider','Infiltrator')}
+        def open_with(names):
+            state=CollectionState(multi)
+            for item in list(state.prog_items[1]):del state.prog_items[1][item]
+            for name in names:state.collect(world.create_item(name),True)
+            return {planet for planet,slot in slots.items() if slot.can_reach(state)}
+        for there,items in reach.items():
+            for sold in slots:
+                planets=[f'{p} Coordinates' for p in {there,sold}]
+                self.assertIn(sold,open_with(planets+list(items)))
+                self.assertEqual({there,sold},open_with(planets+list(items)))
+            for missing in items:
+                self.assertEqual(set(),open_with([f'{there} Coordinates']+[i for i in items if i!=missing]))
 
     def test_very_expensive_armor_slot(self):
         # Exclude Very Expensive Items off: the 1,000,000 bolt slot may hold an item needed, and does in some seeds.

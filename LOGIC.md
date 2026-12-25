@@ -201,7 +201,7 @@ Reaching Tabora also needs Heli-Pack and Swingshot, on top of its coordinates.
 | Boldan: Floating Platform - Platinum Bolt | — | Gravity Boots, Levitator | Gravity Boots | — | — |
 | Boldan: Upper Dome - Platinum Bolt | — | Gravity Boots, Levitator, Swingshot | Gravity Boots, Swingshot | Gravity Boots + *Jump* | — |
 | Boldan: Fountain - Nanotech Boost | — | Levitator | — | — | — |
-| Boldan: Armor Vendor - Duraplate Armor | (Dobbo Coordinates *or* Grelbin Coordinates) | — | — | — | Armor vendor slot |
+| Boldan: Armor Vendor - Duraplate Armor | (Dobbo Coordinates *or* (Boldan Coordinates, Levitator) *or* (Glider, Grelbin Coordinates, Infiltrator) *or* (Dynamo, Gravity Boots, Grindboots, Snivelak Coordinates, Swingshot)) | — | — | — | Armor vendor slot |
 
 ## Aranos Prison
 
@@ -233,7 +233,7 @@ Reaching Aranos Prison also needs Gravity Boots, Levitator and Infiltrator, on t
 | Snivelak: Rescue Angela | Swingshot | Dynamo, Gravity Boots, Grindboots | — | — | — |
 | Snivelak: Dynamo Platforms - Platinum Bolt | Swingshot | Dynamo, Gravity Boots, Grindboots, Heli-Pack | — | — | — |
 | Snivelak: Swingshot Tower - Nanotech Boost | Swingshot | Heli-Pack | — | — | — |
-| Snivelak: Armor Vendor - Electrosteel Armor | (Dobbo Coordinates *or* Grelbin Coordinates) | — | — | — | Armor vendor slot |
+| Snivelak: Armor Vendor - Electrosteel Armor | (Dobbo Coordinates *or* (Boldan Coordinates, Levitator) *or* (Glider, Grelbin Coordinates, Infiltrator) *or* (Dynamo, Gravity Boots, Grindboots, Snivelak Coordinates, Swingshot)) | — | — | — | Armor vendor slot |
 
 ## Smolg
 
@@ -264,7 +264,7 @@ Reaching Aranos Prison also needs Gravity Boots, Levitator and Infiltrator, on t
 | Grelbin: Ice Plains - Platinum Bolt | Glider, Infiltrator | — | — | — | — |
 | Grelbin: Underwater Tunnel - Platinum Bolt | Hypnomatic | — | — | — | — |
 | Grelbin: Yeti Cave - Platinum Bolt | Glider, Hypnomatic, Infiltrator | — | — | — | — |
-| Grelbin: Armor Vendor - Carbonox Armor | — | — | — | — | Armor vendor slot; Holds a progression item only with Exclude Very Expensive Items off |
+| Grelbin: Armor Vendor - Carbonox Armor | (Dobbo Coordinates *or* (Boldan Coordinates, Levitator) *or* (Glider, Grelbin Coordinates, Infiltrator) *or* (Dynamo, Gravity Boots, Grindboots, Snivelak Coordinates, Swingshot)) | — | — | — | Armor vendor slot; Holds a progression item only with Exclude Very Expensive Items off |
 
 ## Yeedil
 
