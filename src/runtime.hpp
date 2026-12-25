@@ -109,6 +109,8 @@ public:
     void progression();
     void collection_progress();
     int platinum_count();
+    int platinum_pack()const;
+    std::string platinum_name()const;
     void serialize(unsigned out);
     void new_game();
     void dynamo_scene_ready(uint32_t pickup);

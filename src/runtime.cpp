@@ -734,6 +734,7 @@ std::string Runtime::location_reward(int location){
                 const char* name=id>0?text_of(id):nullptr;
                 if(name&&*name)return name;
             }
+            if(item==301)return platinum_name();
             return own->second.value("name",row.value("item_name",std::string()));
         }
         return row.value("item_name",std::string());
@@ -1523,7 +1524,10 @@ void Runtime::map_unique(){
     for(int i=0;i<25;++i)write32(address("selectable_planets")+i*4,i<n?seen[i]:0);
     status("ArchipelagoRAC2: the ship's map listed a planet twice; listed once now");
 }
-int Runtime::platinum_count(){return enabled_?std::min(40,count(301)):platinum_();}
+// pack_size_platinum_bolts: how many platinum bolts each Platinum Bolt item gives (1 to 40).
+int Runtime::platinum_pack()const{return options_.is_object()?std::clamp(options_.value("pack_size_platinum_bolts",1),1,40):1;}
+std::string Runtime::platinum_name()const{const int n=platinum_pack();return n>1?std::to_string(n)+" Platinum Bolts":"Platinum Bolt";}
+int Runtime::platinum_count(){return enabled_?static_cast<int>(std::min<int64_t>(40,int64_t(count(301))*platinum_pack())):platinum_();}
 void Runtime::collection_progress(){
     if(!enabled_){progress_();check_nanotech();return;}
     auto base=views_.size();int n=std::min(10,count(302));
@@ -1564,7 +1568,7 @@ void Runtime::give(int id){
     }else if(kind=="ArmorData"){wear_armor(row["game_value"].get<int>());}
     // 301/302/303 are derived from the durable receipt history, never from location flags.
     // OpenRAC keeps a notice up until the mod clears it: three seconds, as the item randomizer does.
-    if(api_->play_notice){std::string line="Received "+row["name"].get<std::string>();
+    if(api_->play_notice){std::string line="Received "+(id==301?platinum_name():row["name"].get<std::string>());
         if(id==402){ // which armor it made
             static const char* const kArmors[5]={"","Tetrafiber","Duraplate","Electrosteel","Carbonox"};
             const int worn=armor_worn();if(worn>0&&worn<=4)line+=std::string(": ")+kArmors[worn]+" Armor";
@@ -2012,7 +2016,7 @@ void Runtime::publish(){
     if(!enabled_)return;
     bridge_.send(json{{"type","checks"},{"identity",identity_},{"locations",journal.checks},
         {"received",journal.cursor},{"bolts",read32(address("current_bolts"))},
-        {"platinum",std::min(40,count(301))},{"nanotech_boosts",std::min(10,count(302))},
+        {"platinum",platinum_count()},{"nanotech_boosts",std::min(10,count(302))},
         {"native_flags",enabled_?(1|(options_.value("free_challenge_selection",0)?2:0)|(options_.value("no_revisit_reward_change",0)?4:0)):0},{"level",level_}});
     if(journal.goal)bridge_.send(json{{"type","goal"},{"identity",identity_}});
 }

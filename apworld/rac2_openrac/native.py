@@ -6,7 +6,7 @@ OPTION_KEYS = (
     'randomize_gadgetron_vendor', 'randomize_armor_vendor', 'progressive_armor',
     'exclude_very_expensive_items', 'skip_wupash_nebula',
     'enable_bolt_multiplier', 'no_revisit_reward_change', 'no_kill_reward_degradation',
-    'no_arena_reward_degradation', 'challenge_mode_bolt_rewards',
+    'no_arena_reward_degradation', 'challenge_mode_bolt_rewards', 'pack_size_platinum_bolts',
     'free_challenge_selection', 'nanotech_xp_multiplier', 'weapon_xp_multiplier',
     'extra_spaceship_challenge_locations', 'extra_hoverbike_race_locations',
     'extra_arena_challenge_locations',
@@ -15,10 +15,10 @@ OPTION_KEYS = (
 )
 DEFAULTS = dict.fromkeys(OPTION_KEYS, 0)
 DEFAULTS.update(exclude_very_expensive_items=1, skip_wupash_nebula=1,
-                nanotech_xp_multiplier=100, weapon_xp_multiplier=100)
+                pack_size_platinum_bolts=1, nanotech_xp_multiplier=100, weapon_xp_multiplier=100)
 RANGES = dict.fromkeys(OPTION_KEYS, (0, 1))
 RANGES.update(starting_weapons=(0, 3), first_person_mode_glitch_in_logic=(0, 3),
-              nanotech_xp_multiplier=(20, 600), weapon_xp_multiplier=(30, 600))
+              pack_size_platinum_bolts=(1, 40), nanotech_xp_multiplier=(20, 600), weapon_xp_multiplier=(30, 600))
 
 
 def validate_options(options):

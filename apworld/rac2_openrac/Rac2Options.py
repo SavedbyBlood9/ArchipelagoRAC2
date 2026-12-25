@@ -102,6 +102,15 @@ class ChallengeModeBoltRewards(Toggle):
     display_name = "Challenge Mode Bolt Rewards"
 
 
+class PlatinumBoltPackSize(Range):
+    """How many platinum bolts each Platinum Bolt item gives. Larger packs mean fewer Platinum Bolt items in the pool
+    (enough for all 40 and some more); Bolt Packs take the places left over. At 1 the pool has the game's 40."""
+    display_name = "Platinum Bolt Pack Size"
+    range_start = 1
+    range_end = 40
+    default = 1
+
+
 class FreeChallengeSelection(Toggle):
     """Makes all hoverbike and spaceship challenges selectable right away, which means you don't have to win a
     challenge to access the next one."""
@@ -180,6 +189,7 @@ class Rac2Options(PerGameCommonOptions):
     no_kill_reward_degradation: NoKillRewardDegradation
     no_arena_reward_degradation: NoArenaRewardDegradation
     challenge_mode_bolt_rewards: ChallengeModeBoltRewards
+    pack_size_platinum_bolts: PlatinumBoltPackSize
     free_challenge_selection: FreeChallengeSelection
     nanotech_xp_multiplier: NanotechExperienceMultiplier
     weapon_xp_multiplier: WeaponExperienceMultiplier

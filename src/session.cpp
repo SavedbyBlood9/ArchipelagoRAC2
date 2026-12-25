@@ -34,6 +34,7 @@ const Option kOptions[] = {
     {"no_kill_reward_degradation", 0, 0, 1},
     {"no_arena_reward_degradation", 0, 0, 1},
     {"challenge_mode_bolt_rewards", 0, 0, 1},
+    {"pack_size_platinum_bolts", 1, 1, 40},
     {"free_challenge_selection", 0, 0, 1},
     {"nanotech_xp_multiplier", 100, 20, 600},
     {"weapon_xp_multiplier", 100, 30, 600},

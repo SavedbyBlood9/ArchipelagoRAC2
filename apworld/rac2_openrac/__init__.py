@@ -59,6 +59,10 @@ class Rac2World(World):
                  + ItemPool.create_armors(self))
         unfilled = [loc for loc in self.multiworld.get_unfilled_locations(self.player) if not loc.is_event]
         remaining = len(unfilled) - len(items)
+        # Settings that leave fewer places than items: platinum bolts, which nothing needs, make room.
+        for item in [item for item in items if item.name == Items.PLATINUM_BOLT.name][:max(0, -remaining)]:
+            items.remove(item)
+            remaining += 1
         if remaining < 0:
             raise ValueError('APRac2 item pool exceeds available locations')
         items += [self.create_item(Items.BOLT_PACK.name) for _ in range(remaining)]

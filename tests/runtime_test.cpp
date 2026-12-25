@@ -308,12 +308,12 @@ int main(int argc,char** argv){
     json identity={{"seed","seed"},{"team",0},{"slot",1}};
     json options={{"skip_wupash_nebula",1},{"nanotech_xp_multiplier",600},{"weapon_xp_multiplier",30},
                   {"extend_weapon_progression",1},{"death_link",1},
-                  {"enable_bolt_multiplier",1},{"no_kill_reward_degradation",1},{"no_arena_reward_degradation",1},{"challenge_mode_bolt_rewards",1},{"no_revisit_reward_change",1},
+                  {"enable_bolt_multiplier",1},{"no_kill_reward_degradation",1},{"no_arena_reward_degradation",1},{"challenge_mode_bolt_rewards",1},{"pack_size_platinum_bolts",5},{"no_revisit_reward_change",1},
                   {"free_challenge_selection",1},{"first_person_mode_glitch_in_logic",3},{"extra_arena_challenge_locations",1},
                   {"randomize_megacorp_vendor",1},{"randomize_gadgetron_vendor",1},{"randomize_armor_vendor",1},
                   {"openrac",{{"active_locations",{10,11,12,13,14,20,21,22,120,130,32,33,31,40,41,50,51,54,55,61,70,86,90,91,110,111,121,141,143,172,180,181,182,191,300,301,324,331,350,351,352,353}}}}};
     const bool default_options=argc>2&&std::string(argv[2])=="--default-options";
-    if(default_options){options["free_challenge_selection"]=0;options["no_revisit_reward_change"]=0;options["no_arena_reward_degradation"]=0;options["challenge_mode_bolt_rewards"]=0;}
+    if(default_options){options["free_challenge_selection"]=0;options["no_revisit_reward_change"]=0;options["no_arena_reward_degradation"]=0;options["challenge_mode_bolt_rewards"]=0;options.erase("pack_size_platinum_bolts");}
     json state={{"connected",true},{"synced",true},{"identity",identity},{"options",options},
                 {"items",json::array({{{"item",10}},{{"item",304}},{{"item",301}},{{"item",302}},{{"item",303}},{{"item",401}}})}};
     openrac_play_status status{};status.size=sizeof status;status.level=24;status.phase=OPENRAC_PLAY_PLAYING;status.loads=1;
@@ -483,7 +483,7 @@ int main(int argc,char** argv){
         std::memcpy(memory.at(table),keep,12);std::memset(memory.at(first),0,0x200);at(0,0,0);
     }
     status.level=24;game.step(state,status);
-    require(((int(*)())hooks["PlatinumBolts_CountTotal"])()==1);
+    require(((int(*)())hooks["PlatinumBolts_CountTotal"])()==(default_options?1:5));
     memory[0x1A7A28+4]=1;memory[0x1A7A28+5]=1;
     ((void(*)())hooks["Hero_UpdateCollectionProgress"])();require(coins_seen==1);
     require(memory[0x1A7A28+4]==1&&memory[0x1A7A28+5]==1);
@@ -876,6 +876,7 @@ int main(int argc,char** argv){
                     // Bolt) keeps the game's scene.
                     const json kept13=state["scouts"].contains("13")?state["scouts"]["13"]:json();
                     state["scouts"]["13"]={{"item",301},{"location",13},{"player",1}};game.step(state,status);
+                    hero_at[1]=240;require(text_at(text(0x124B))==(default_options?"You got \x0cPlatinum Bolt\x08!":"You got \x0c"+std::string("5 Platinum Bolts\x08!")));hero_at[1]=100;
                     game.platinum_quick(1);
                     uint16_t quick=0;std::memcpy(&quick,memory.at(vars+0x10+0xC),2);require(quick==1);
                     std::memcpy(&quick,memory.at(vars+0xC),2);require(quick==0);
@@ -1128,6 +1129,14 @@ int main(int argc,char** argv){
         for(int i=0;i<15;++i)put(row+i*4,0);
         put(root+0x80,0);put(root+0x88,0);put(0x1A8BB0,kept_screen);put(0x1A79F8,kept_bolts);
         game.changed_save();game.step(state,status);require(!game.journal.checks.count(350));
+    }
+    {   // Platinum Bolt Pack Size: each Platinum Bolt is that many (5; 1 without the option), to the 40 the game has.
+        const auto platinum=[]{return ((int(*)())hooks["PlatinumBolts_CountTotal"])();};const int pack=default_options?1:5;
+        const json items=state["items"];const auto kept_metadata=metadata;const int32_t kept_bolts=bolts();
+        require(platinum()==pack);
+        for(int n=2;n<=9;++n){state["items"].push_back({{"item",301}});game.step(state,status);require(platinum()==std::min(40,n*pack));
+            require(notice_text==(default_options?"Received Platinum Bolt":"Received 5 Platinum Bolts"));}
+        state["items"]=items;metadata=kept_metadata;game.changed_save();game.step(state,status);require(platinum()==pack&&bolts()==kept_bolts);
     }
     auto saved=metadata;
     state["items"].push_back({{"item",304}});game.step(state,status);require(bolts()==20000);

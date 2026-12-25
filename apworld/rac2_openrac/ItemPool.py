@@ -133,7 +133,10 @@ def create_equipment(world: "Rac2World") -> list["Item"]:
 def create_collectables(world: "Rac2World") -> list["Item"]:
     collectable_items: list["Item"] = []
 
-    for _ in range(20):
+    # The game's 40 platinum bolts, or packs of them as the item randomizer's: 60 platinum bolts' worth and one more.
+    pack_size: int = world.options.pack_size_platinum_bolts.value
+    platinum_bolts: int = 40 if pack_size == 1 else 1 + -(-60 // pack_size)
+    for _ in range(platinum_bolts):
         collectable_items.append(world.create_item(Items.PLATINUM_BOLT.name))
 
     precollected_nanotech_boosts: int = len([

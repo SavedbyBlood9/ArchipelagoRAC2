@@ -30,7 +30,7 @@ std::vector<long long> all_locations() {
 json defaults() {
     return json{{"death_link", 0}, {"starting_weapons", 0}, {"randomize_megacorp_vendor", 0},
                 {"randomize_gadgetron_vendor", 0}, {"randomize_armor_vendor", 0}, {"progressive_armor", 0}, {"exclude_very_expensive_items", 1}, {"skip_wupash_nebula", 1},
-                {"enable_bolt_multiplier", 0}, {"no_revisit_reward_change", 0}, {"no_kill_reward_degradation", 0}, {"no_arena_reward_degradation", 0}, {"challenge_mode_bolt_rewards", 0},
+                {"enable_bolt_multiplier", 0}, {"no_revisit_reward_change", 0}, {"no_kill_reward_degradation", 0}, {"no_arena_reward_degradation", 0}, {"challenge_mode_bolt_rewards", 0}, {"pack_size_platinum_bolts", 1},
                 {"free_challenge_selection", 0}, {"nanotech_xp_multiplier", 100}, {"weapon_xp_multiplier", 100},
                 {"extra_spaceship_challenge_locations", 0}, {"extra_hoverbike_race_locations", 0}, {"extra_arena_challenge_locations", 0},
                 {"extend_weapon_progression", 0},
@@ -170,6 +170,8 @@ void ps2_seed_and_bad_options() {
     check(session.refused() && session.error().find("PS2") != std::string::npos, "a PS2 seed is refused");
     for (const auto& [key, value] : {std::pair<const char*, int>{"nanotech_xp_multiplier", 19},
                                      {"weapon_xp_multiplier", 601},
+                                     {"pack_size_platinum_bolts", 0},
+                                     {"pack_size_platinum_bolts", 41},
                                      {"starting_weapons", 4}}) {
         Session s("Tester", "", "unit");
         connect(s, json{{key, value}});

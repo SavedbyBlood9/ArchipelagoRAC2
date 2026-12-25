@@ -128,6 +128,36 @@ class WorldTest(unittest.TestCase):
             needed+=dear.item.advancement
         self.assertGreater(needed,0)
 
+    def test_platinum_bolt_pack_size(self):
+        # The game's 40 Platinum Bolts of 1; larger packs, enough for all 40, with Bolt Packs in the places left over.
+        pools={}
+        for size,packs in ((1,40),(2,31),(3,21),(4,16),(5,13),(10,7),(40,3)):
+            with self.subTest(size=size):
+                multi=setup_multiworld(Rac2World,seed=size,options=dict(pack_size_platinum_bolts=size))
+                multi.seed_name='platinum-test'
+                names=[item.name for item in multi.itempool]
+                self.assertEqual(names.count('Platinum Bolt'),packs)
+                self.assertTrue(size==1 or packs*size>=40)
+                pools[size]=(len(names),names.count('Bolt Pack')+packs)
+                self.assertEqual(pools[size],pools[1])
+                distribute_items_restrictive(multi)
+                self.assertTrue(multi.can_beat_game())
+                self.assertEqual(multi.worlds[1].fill_slot_data()['pack_size_platinum_bolts'],size)
+
+    def test_platinum_bolts_fit(self):
+        # The 40 fit the places of every mix of the options that change the places or the items.
+        from itertools import product
+        least=40
+        for start,megacorp,gadgetron,dear,armor,extra in product((0,1,2,3),(0,1),(0,1),(0,1),(0,1),(0,1)):
+            options=dict(starting_weapons=start,randomize_megacorp_vendor=megacorp,randomize_gadgetron_vendor=gadgetron,
+                         exclude_very_expensive_items=dear,randomize_armor_vendor=armor,extra_spaceship_challenge_locations=extra,
+                         extra_hoverbike_race_locations=extra,extra_arena_challenge_locations=extra)
+            for seed in (1,2):
+                multi=setup_multiworld(Rac2World,seed=seed,options=options)
+                self.assertEqual(len(multi.itempool),len([l for l in multi.get_unfilled_locations(1) if not l.is_event]))
+                least=min(least,[item.name for item in multi.itempool].count('Platinum Bolt'))
+        self.assertEqual(least,40)
+
     def test_progressive_armor(self):
         # Four Armor Upgrades in place of the armors, less those started with; nothing without the vendor's option.
         armors={'Tetrafiber Armor','Duraplate Armor','Electrosteel Armor','Carbonox Armor'}
