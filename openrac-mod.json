@@ -2,7 +2,7 @@
   "format": 2,
   "id": "archipelago-rac2",
   "name": "ArchipelagoRAC2",
-  "version": "0.7.4",
+  "version": "0.8.0",
   "author": "ArchipelagoRAC2 contributors; based on APRac2 by evilwb / Will Becker, JacobMIX and contributors",
   "description": "Experimental Archipelago multiworld for Going Commando USA v1.01 and v2.00, and Locked & Loaded PAL. Gameplay decisions run in the mod using OpenRAC API 1.40 queries; no private host overrides or activation bytes. Plays seeds made with APRac2's rac2.apworld (https://github.com/jacobmix/APRac2).",
   "license": "MIT",

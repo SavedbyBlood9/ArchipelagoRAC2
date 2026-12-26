@@ -1,4 +1,4 @@
-# ArchipelagoRAC2 0.7.4 (API preview)
+# ArchipelagoRAC2 0.8.0 (API preview)
 
 Archipelago multiworld for Going Commando USA v1.01 and v2.00 and Locked & Loaded PAL SCES_516.07 on OpenRAC. It plays seeds made with [APRac2](https://github.com/jacobmix/APRac2)'s own `rac2.apworld` (v0.6.5): the APWorld, its YAML options and its logic are APRac2's, and this mod takes the place of its PCSX2 client. No ISO is patched and PCSX2 is not used.
 

@@ -1,4 +1,4 @@
-# ArchipelagoRAC2 0.7.4 (API preview)
+# ArchipelagoRAC2 0.8.0 (API preview)
 
 Archipelago multiworld, with its own client, for Going Commando USA v1.01 and v2.00 and Locked & Loaded PAL SCES_516.07. It plays seeds made with APRac2's `rac2.apworld` (https://github.com/jacobmix/APRac2/releases, v0.6.5), in the place of its PCSX2 client. Requires the generic inventory/story hooks and proposed gameplay-query API 1.40. Current stock releases without that integration cannot load this preview.
 
