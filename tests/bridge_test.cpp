@@ -126,9 +126,7 @@ int main() {
     require(op == ws::kPong && payload == "hi", "the pong");
 
     // Connected and the slot's items, split across two writes.
-    json data{{"openrac", {{"format", 1}, {"game", "Ratchet & Clank 2"}, {"target", "rac2/ntsc"}, {"seed", "seed-1"},
-                           {"player", 1}, {"starting_items", {115, 120}}, {"starting_weapon_ids", {115, 120}},
-                           {"active_locations", all_locations()}}}};
+    const json data{{"skip_wupash_nebula", 1}, {"victory_conditions", {"Defeat the Mutated Protopet"}}, {"world_version", {0, 6, 5}}};
     const std::string packets = server_frame(
         ws::kText, json::array({{{"cmd", "Connected"}, {"team", 0}, {"slot", 1}, {"checked_locations", json::array()},
                                  {"missing_locations", all_locations()}, {"slot_data", data}},

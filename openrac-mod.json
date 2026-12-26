@@ -3,8 +3,8 @@
   "id": "archipelago-rac2",
   "name": "ArchipelagoRAC2",
   "version": "0.7.4",
-  "author": "ArchipelagoRAC2 contributors; based on APRac2 by evilwb / Will Becker",
-  "description": "Experimental Archipelago multiworld for Going Commando USA v1.01 and v2.00, and Locked & Loaded PAL. Gameplay decisions run in the mod using OpenRAC API 1.40 queries; no private host overrides or activation bytes. Based on evilwb/APRac2.",
+  "author": "ArchipelagoRAC2 contributors; based on APRac2 by evilwb / Will Becker, JacobMIX and contributors",
+  "description": "Experimental Archipelago multiworld for Going Commando USA v1.01 and v2.00, and Locked & Loaded PAL. Gameplay decisions run in the mod using OpenRAC API 1.40 queries; no private host overrides or activation bytes. Plays seeds made with APRac2's rac2.apworld (https://github.com/jacobmix/APRac2).",
   "license": "MIT",
   "api": "1.40",
   "games": {
@@ -32,8 +32,6 @@
     "Vendor_Price",
     "Vendor_Preview",
     "Vendor_DrawList",
-    "ArmorVendor_BuildList",
-    "ArmorVendor_Buy",
     "Arena_Prize",
     "Text_ById",
     "Moby_DynamoPickup_Update",
@@ -143,6 +141,20 @@
       "min": 1,
       "max": 30,
       "description": "Each Raritanium picked up counts this many times. 1 is the game's own."
+    },
+    {
+      "key": "no_arena_reward_degradation",
+      "name": "Remove Arena Rewards Degradation",
+      "type": "bool",
+      "default": false,
+      "description": "Every arena kill gives as much experience as the planet's other enemies, however many you have killed in that challenge: about 4 points on Maktar Nebula and 12 on Joba (5 in its timed swarm challenges). Off: the game's own, small and less with each kill. Applies when a level loads."
+    },
+    {
+      "key": "challenge_mode_bolt_rewards",
+      "name": "Challenge Mode Bolt Rewards",
+      "type": "bool",
+      "default": false,
+      "description": "Arena challenges, hoverbike races and spaceship challenges pay ten times as many bolts, as in challenge mode (New Game+), and so do the Mystics on Tabora and Grelbin: 10,000 bolts a crystal, not 1,000, and 30,000 a moonstone, not 3,000. Applies when a level loads."
     }
   ]
 }

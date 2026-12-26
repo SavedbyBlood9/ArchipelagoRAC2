@@ -17,7 +17,8 @@ public:
     std::size_t cursor = 0;
     std::set<int> checks;
     std::vector<int> order; // the checks in the order they were made (the Item Log's, newest first)
-    bool goal = false;
+    bool protopet = false; // the Mutated Protopet beaten
+    bool goal = false; // every victory condition met
     bool initialized = false;
     std::vector<int> applied;
     std::set<int> visited;
@@ -36,12 +37,13 @@ public:
         visited = data.value("visited",std::set<int>{});
         deaths = data.value("deaths",std::set<double>{});
         goal = data.at("goal").get<bool>();
+        protopet = data.value("protopet",goal);
         initialized = true;
         if (cursor != applied.size()) throw std::runtime_error("Invalid APRac2 save item history");
     }
     std::string serialize() const {
         return json{{"format",1},{"identity",identity},{"cursor",cursor},
-                    {"checks",checks},{"order",order},{"applied",applied},{"goal",goal},{"visited",visited},{"deaths",deaths}}.dump();
+                    {"checks",checks},{"order",order},{"applied",applied},{"protopet",protopet},{"goal",goal},{"visited",visited},{"deaths",deaths}}.dump();
     }
     void bind(const json& current, bool fresh) {
         if (initialized) {

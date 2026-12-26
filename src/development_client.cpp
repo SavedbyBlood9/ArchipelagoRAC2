@@ -30,6 +30,8 @@ void load(openrac::Mod& mod) {
         runtime->item_puzzles_on=mod.setting<bool>("item_puzzles");
         runtime->skip_clank_on=mod.setting<bool>("skip_clank_sections");
         runtime->raritanium_multiplier=static_cast<int>(mod.setting<int64_t>("raritanium_multiplier"));
+        runtime->arena_rewards_full=mod.setting<bool>("no_arena_reward_degradation");
+        runtime->challenge_bolts=mod.setting<bool>("challenge_mode_bolt_rewards");
         runtime->ship_shack_buttons=mod.setting<std::string>("ship_shack_buttons");
         runtime->install();
     }

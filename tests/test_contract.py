@@ -37,6 +37,22 @@ class ContractTest(unittest.TestCase):
         self.assertTrue(any('extra_spaceship_challenge_locations' in r['enabled_when'] for r in optional))
         self.assertTrue(any(r['vendor'] for r in self.data['locations']))
 
+    def test_extra_challenges_follow_the_menus(self):
+        # Runtime::arena_location and the race menus count from these ids.
+        ids = {r['symbol']: r['id'] for r in self.data['locations']}
+        self.assertEqual((ids['MAKTAR_ARENA_HAZARD_CHALLENGE'], ids['MAKTAR_ARENA_ULTIMATE_CHALLENGE']), (211, 221))
+        self.assertEqual((ids['JOBA_ARENA_ARACHNOID_BATTLE'], ids['JOBA_ARENA_IMPOSSIBLE_CHALLENGE']), (231, 239))
+        self.assertEqual([ids[f'BARLOW_HOVERBIKE_RACE_{n}'] for n in range(2, 6)], [251, 252, 253, 254])
+        self.assertEqual([ids[f'JOBA_HOVERBIKE_RACE_{n}'] for n in range(2, 6)], [261, 262, 263, 264])
+
+    def test_native_data_is_generated_from_it(self):
+        text = (ROOT / 'src/native_data.hpp').read_text(encoding='utf-8')
+        native = json.loads(text[text.index('APDATA(') + 7:text.rindex(')APDATA')])
+        self.assertEqual(native['source_sha256'], self.data['source_sha256'])
+        self.assertEqual([r['id'] for r in native['items']], [r['id'] for r in self.data['items']])
+        self.assertEqual([r['id'] for r in native['locations']], [r['id'] for r in self.data['locations']])
+        self.assertEqual({k: len(v) for k, v in native['goals'].items()}, {'Get all Weapons': 24, 'Get all Gadgets': 18})
+
 
 if __name__ == '__main__':
     unittest.main()

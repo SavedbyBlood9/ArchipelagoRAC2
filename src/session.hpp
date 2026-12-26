@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The Archipelago protocol state for this slot, apart from sockets and game memory: what the
 // server's packets mean, the packets to answer with, and the state the game reads (snapshot()).
-// It checks a seed the way the APWorld's native.py describes it.
+// The seeds are APRac2's (github.com/jacobmix/APRac2, rac2.apworld), as its own client reads them.
 #pragma once
 #include <map>
 #include <set>

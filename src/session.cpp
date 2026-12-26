@@ -12,37 +12,32 @@ namespace rac2ap {
 using json = nlohmann::json;
 namespace {
 const char* const kGame = "Ratchet & Clank 2";
-const char* const kDiscs[] = {"ntsc", "pal", "ntsc2"};
 
-// The seed's options, their defaults and ranges: apworld/rac2_openrac/native.py's OPTION_KEYS,
-// DEFAULTS and RANGES (tests/test_template.py keeps the two the same).
+// The options of a seed's slot data that change how the game plays (APRac2's fill_slot_data), their
+// defaults and ranges. The others are the generator's and its tracker's, and are not read.
 struct Option {
     const char* key;
     long long fallback, lo, hi;
 };
 const Option kOptions[] = {
     {"death_link", 0, 0, 1},
-    {"starting_weapons", 0, 0, 3},
     {"randomize_megacorp_vendor", 0, 0, 1},
     {"randomize_gadgetron_vendor", 0, 0, 1},
-    {"randomize_armor_vendor", 0, 0, 1},
-    {"progressive_armor", 0, 0, 1},
-    {"exclude_very_expensive_items", 1, 0, 1},
     {"skip_wupash_nebula", 1, 0, 1},
     {"enable_bolt_multiplier", 0, 0, 1},
     {"no_revisit_reward_change", 0, 0, 1},
     {"no_kill_reward_degradation", 0, 0, 1},
-    {"no_arena_reward_degradation", 0, 0, 1},
-    {"challenge_mode_bolt_rewards", 0, 0, 1},
     {"free_challenge_selection", 0, 0, 1},
     {"nanotech_xp_multiplier", 100, 20, 600},
     {"weapon_xp_multiplier", 100, 30, 600},
     {"extra_spaceship_challenge_locations", 0, 0, 1},
-    {"extra_hoverbike_race_locations", 0, 0, 1},
     {"extra_arena_challenge_locations", 0, 0, 1},
+    {"extra_hoverbike_race_locations", 0, 0, 1},
     {"extend_weapon_progression", 0, 0, 1},
-    {"first_person_mode_glitch_in_logic", 0, 0, 3},
 };
+// APRac2's victory conditions; a seed with none asks for the first.
+const char* const kVictory[] = {"Defeat the Mutated Protopet", "Get all Platinum Bolts", "Get all Weapons",
+                                "Get all Gadgets"};
 
 [[noreturn]] void fail(const std::string& why) { throw std::invalid_argument(why); }
 
@@ -75,38 +70,10 @@ double now_seconds() {
 }  // namespace
 
 json validate_slot_data(const json& data) {
-    if (!data.is_object() || !data.contains("openrac") || !data["openrac"].is_object())
-        fail("This seed is from the PS2 APWorld; regenerate with rac2_openrac.apworld");
-    const json& native = data["openrac"];
-    const json target = native.value("target", json());
-    const bool known_target = target.is_string()
-        && (target == "rac2" || target == "rac2/ntsc" || target == "rac2/pal" || target == "rac2/ntsc2");
-    if (native.value("format", json()) != json(1) || native.value("game", json()) != json(kGame) || !known_target)
-        fail("Unsupported APRac2 OpenRAC seed format or game target");
-    if (native.contains("supported_discs") && !native["supported_discs"].is_null()) {
-        const json& discs = native["supported_discs"];
-        std::set<std::string> seen;
-        bool good = discs.is_array() && !discs.empty();
-        for (const json& disc : good ? discs : json::array()) {
-            const bool known = disc.is_string()
-                && std::any_of(std::begin(kDiscs), std::end(kDiscs), [&](const char* d) { return disc == d; });
-            good = good && known && seen.insert(disc.get<std::string>()).second;
-        }
-        if (!good) fail("Unsupported disc list in native slot data");
-    }
-    if (!native.contains("seed") || !native["seed"].is_string() || native["seed"].get<std::string>().empty())
-        fail("Missing seed identity");
-    if (!native.contains("player") || !is_int(native["player"]) || native["player"].get<long long>() <= 0)
-        fail("Invalid player identity");
-    for (const char* key : {"starting_items", "starting_weapon_ids", "active_locations"}) {
-        const json list = native.value(key, json());
-        bool good = list.is_array();
-        for (const json& value : good ? list : json::array()) good = good && is_int(value) && value.get<long long>() > 0;
-        if (!good) fail(std::string("Invalid ") + key);
-    }
-    const auto& active = native["active_locations"];
-    if (std::set<long long>(active.begin(), active.end()).size() != active.size()) fail("Duplicate active locations");
-    if (native["starting_weapon_ids"].size() != 2) fail("Expected two starting weapons");
+    if (!data.is_object()) fail("The room gave no slot data for this slot");
+    if (data.contains("openrac"))
+        fail("This seed was made with ArchipelagoRAC2's own APWorld (rac2_openrac), which this version no longer plays: "
+             "finish it with ArchipelagoRAC2 0.7.4, or generate a new one with APRac2's rac2.apworld");
     json out = json::object();
     for (const Option& option : kOptions) {
         json value = data.contains(option.key) ? data[option.key] : json(option.fallback);
@@ -116,7 +83,22 @@ json validate_slot_data(const json& data) {
                  + std::to_string(option.hi));
         out[option.key] = value;
     }
-    out["openrac"] = native;
+    json goals = json::array();
+    const json asked = data.value("victory_conditions", json::array());
+    if (!asked.is_array()) fail("Malformed victory_conditions");
+    for (const json& goal : asked) {
+        if (std::none_of(std::begin(kVictory), std::end(kVictory), [&](const char* known) { return goal == known; }))
+            fail("This seed has a victory condition this version does not know (" + text_of(goal) + "): update ArchipelagoRAC2");
+        goals.push_back(goal);
+    }
+    if (goals.empty()) goals.push_back(kVictory[0]);
+    out["victory_conditions"] = goals;
+    // The APWorld's version, for the messages: [0, 6, 5].
+    std::string version;
+    const json numbers = data.value("world_version", json());
+    if (numbers.is_array())
+        for (const json& number : numbers) version += (version.empty() ? "" : ".") + text_of(number);
+    out["world_version"] = version;
     return out;
 }
 
@@ -171,6 +153,7 @@ json Session::snapshot() const {
                 {"synced", synced_},
                 {"identity", identity_},
                 {"options", options_},
+                {"active_locations", sorted(active_)},
                 {"items", items_},
                 {"checked", sorted(checked_)},
                 {"scouts", named_scouts()},
@@ -216,18 +199,17 @@ std::vector<json> Session::receive(const json& packet) {
                 fail("Invalid server slot identity");
             team = t.get<long long>();
             slot = s.get<long long>();
-            const json& native = options["openrac"];
-            if (native["seed"] != seed_ || native["player"] != slot)
-                fail("Native seed metadata does not match this server slot");
-            active = std::set<long long>(native["active_locations"].begin(), native["active_locations"].end());
+            // The slot's locations are the ones the room has for it, checked or not.
             checked = int_set(packet, "checked_locations");
-            std::set<long long> known = checked;
+            active = checked;
             const auto missing = int_set(packet, "missing_locations");
-            known.insert(missing.begin(), missing.end());
-            if (active != known || !std::includes(location_ids_.begin(), location_ids_.end(), active.begin(), active.end()))
-                fail("Server locations differ from the native seed metadata");
-            for (const json& item : native["starting_items"])
-                if (!item_ids_.count(item.get<long long>())) fail("Unknown starting item");
+            active.insert(missing.begin(), missing.end());
+            if (active.empty()) fail("The room has no locations for this slot");
+            if (!std::includes(location_ids_.begin(), location_ids_.end(), active.begin(), active.end())) {
+                const std::string version = options["world_version"];
+                fail("This seed has locations this version does not know (APRac2 " + (version.empty() ? "of an unknown version" : version)
+                     + "): update ArchipelagoRAC2");
+            }
             identity = json{{"seed", seed_}, {"team", team}, {"slot", slot}};
             if (!identity_.is_null() && identity != identity_) fail("Slot identity changed; restart the game");
         } catch (const std::exception& error) {
@@ -272,7 +254,7 @@ std::vector<json> Session::receive(const json& packet) {
             return reject("Malformed ReceivedItems");
         for (const json& row : rows)
             if (!row.is_object() || !is_int(row.value("item", json())) || !item_ids_.count(row["item"].get<long long>()))
-                return reject("Received an unknown APRac2 item; update the matching APWorld and mod");
+                return reject("Received an unknown APRac2 item; update ArchipelagoRAC2");
         const auto index = static_cast<std::size_t>(index_value.get<long long>());
         if (index > items_.size() || (!synced_ && index != 0)) {
             synced_ = false;

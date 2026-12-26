@@ -29,8 +29,6 @@ int aprac2_rm_install(
 void aprac2_rm_enable(int on);
 // An Archipelago item of this game's (its id in the room) in the catalogue, or -1.
 int aprac2_rm_ap_item(int id);
-// The icon of the armor vendor's slot of an armor (1 to 4): its reward's, or the armor's own.
-int aprac2_rm_armor_icon(int armor);
 // Another player's item: the multicoloured Platinum Bolt.
 #define APRAC2_RM_OTHER_PLAYER 101
 

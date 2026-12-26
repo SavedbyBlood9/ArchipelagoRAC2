@@ -27,21 +27,17 @@ std::vector<long long> all_locations() {
     return out;
 }
 
-json defaults() {
-    return json{{"death_link", 0}, {"starting_weapons", 0}, {"randomize_megacorp_vendor", 0},
-                {"randomize_gadgetron_vendor", 0}, {"randomize_armor_vendor", 0}, {"progressive_armor", 0}, {"exclude_very_expensive_items", 1}, {"skip_wupash_nebula", 1},
-                {"enable_bolt_multiplier", 0}, {"no_revisit_reward_change", 0}, {"no_kill_reward_degradation", 0}, {"no_arena_reward_degradation", 0}, {"challenge_mode_bolt_rewards", 0},
-                {"free_challenge_selection", 0}, {"nanotech_xp_multiplier", 100}, {"weapon_xp_multiplier", 100},
-                {"extra_spaceship_challenge_locations", 0}, {"extra_hoverbike_race_locations", 0}, {"extra_arena_challenge_locations", 0},
-                {"extend_weapon_progression", 0},
-                {"first_person_mode_glitch_in_logic", 0}};
-}
-
+// APRac2 0.6.5's fill_slot_data, with its defaults.
 json slot_data(const json& changes = json::object()) {
-    json data = defaults();
-    data["openrac"] = json{{"format", 1}, {"game", "Ratchet & Clank 2"}, {"target", "rac2/ntsc"}, {"seed", "seed-1"},
-                           {"player", 1}, {"starting_items", {115, 120, 201, 202, 203}},
-                           {"starting_weapon_ids", {115, 120}}, {"active_locations", all_locations()}};
+    json data{{"death_link", 0}, {"starting_weapons", 0}, {"randomize_megacorp_vendor", 0},
+              {"randomize_gadgetron_vendor", 0}, {"exclude_very_expensive_items", 1}, {"skip_wupash_nebula", 1},
+              {"enable_bolt_multiplier", 0}, {"no_revisit_reward_change", 0}, {"no_kill_reward_degradation", 0},
+              {"free_challenge_selection", 0}, {"nanotech_xp_multiplier", 100}, {"weapon_xp_multiplier", 100},
+              {"extra_spaceship_challenge_locations", 0}, {"extra_arena_challenge_locations", 0},
+              {"extra_hoverbike_race_locations", 0}, {"extend_weapon_progression", 0}, {"glitch_logic_difficulty", 0},
+              {"victory_conditions", {"Defeat the Mutated Protopet"}},
+              {"startable_coords", {"Oozla Coordinates", "Endako Coordinates", "Notak Coordinates"}},
+              {"world_version", {0, 6, 5}}};
     data.update(changes);
     return data;
 }
@@ -84,25 +80,31 @@ void scouted_items_are_named() {
     check(scouts[std::to_string(locations[1])]["item_name"] == "Heli-Pack", "our own item is named");
 }
 
-void disc_targets() {
-    for (const char* target : {"rac2", "rac2/pal", "rac2/ntsc", "rac2/ntsc2"})
-        for (const json& discs : {json({"ntsc", "pal"}), json({"ntsc", "pal", "ntsc2"}), json({"ntsc2"})}) {
-            json data = slot_data();
-            data["openrac"]["target"] = target;
-            data["openrac"]["supported_discs"] = discs;
-            check(rac2ap::validate_slot_data(data)["openrac"]["supported_discs"] == discs, "a disc list is kept");
-        }
-    for (const json& discs : {json({"jp"}), json({"ntsc", "ntsc"}), json::array()}) {
+void victory_conditions() {
+    const json all{"Defeat the Mutated Protopet", "Get all Platinum Bolts", "Get all Weapons", "Get all Gadgets"};
+    check(rac2ap::validate_slot_data(slot_data(json{{"victory_conditions", all}}))["victory_conditions"] == all,
+          "every victory condition is kept");
+    for (const json& none : {json(json::array()), json()}) {
         json data = slot_data();
-        data["openrac"]["supported_discs"] = discs;
-        bool refused = false;
-        try {
-            rac2ap::validate_slot_data(data);
-        } catch (const std::invalid_argument&) {
-            refused = true;
-        }
-        check(refused, "a bad disc list is refused");
+        if (none.is_null()) data.erase("victory_conditions");
+        else data["victory_conditions"] = none;
+        check(rac2ap::validate_slot_data(data)["victory_conditions"] == json::array({"Defeat the Mutated Protopet"}),
+              "none is the Protopet");
     }
+    Session s("Tester", "", "unit");
+    connect(s, json{{"victory_conditions", {"Get all Crystals"}}});
+    check(s.refused() && s.error().find("Get all Crystals") != std::string::npos, "an unknown one is refused, by name");
+}
+
+// The slot's locations are the room's own list of them.
+void active_locations() {
+    Session some("Tester", "", "unit");
+    connect(some, json::object(), json{{"checked_locations", {10}}, {"missing_locations", {11, 12}}});
+    check(some.snapshot()["active_locations"] == json({10, 11, 12}), "the room's checked and missing locations");
+    check(some.snapshot()["checked"] == json({10}), "the checked ones");
+    Session newer("Tester", "", "unit");
+    connect(newer, json{{"world_version", {0, 9, 1}}}, json{{"missing_locations", {10, 999}}});
+    check(newer.refused() && newer.error().find("0.9.1") != std::string::npos, "a newer APWorld's locations are refused, by version");
 }
 
 void connect_identity_and_options() {
@@ -163,14 +165,16 @@ void checks_and_reconnect() {
     check(resent, "checks are sent again on reconnecting");
 }
 
-void ps2_seed_and_bad_options() {
+void old_seed_and_bad_options() {
     Session session("Tester", "", "unit");
-    session.receive(json{{"cmd", "RoomInfo"}, {"seed_name", "seed-1"}});
-    session.receive(json{{"cmd", "Connected"}, {"team", 0}, {"slot", 1}, {"slot_data", {{"skip_wupash_nebula", true}}}});
-    check(session.refused() && session.error().find("PS2") != std::string::npos, "a PS2 seed is refused");
+    connect(session, json{{"openrac", {{"format", 1}}}});
+    check(session.refused() && session.error().find("0.7.4") != std::string::npos, "our own old APWorld's seed is refused");
+    // As the PS2 client: a boolean for a toggle, and an option missing is its default.
+    const json lean = rac2ap::validate_slot_data(json{{"death_link", true}});
+    check(lean["death_link"] == 1 && lean["skip_wupash_nebula"] == 1 && lean["weapon_xp_multiplier"] == 100, "defaults");
     for (const auto& [key, value] : {std::pair<const char*, int>{"nanotech_xp_multiplier", 19},
                                      {"weapon_xp_multiplier", 601},
-                                     {"starting_weapons", 4}}) {
+                                     {"extra_arena_challenge_locations", 2}}) {
         Session s("Tester", "", "unit");
         connect(s, json{{key, value}});
         check(s.refused() && s.error().find(key) != std::string::npos, "an option out of range is refused");
@@ -235,11 +239,12 @@ void websocket_codec() {
 
 int main() {
     scouted_items_are_named();
-    disc_targets();
+    victory_conditions();
+    active_locations();
     connect_identity_and_options();
     received_history();
     checks_and_reconnect();
-    ps2_seed_and_bad_options();
+    old_seed_and_bad_options();
     goal_and_deathlink();
     websocket_codec();
     if (failures) return 1;
