@@ -1,27 +1,30 @@
-# Original YAML settings
+# Settings
 
-USA v1.01 and PAL SCES_516.07 share the same YAML template. All 15 scalar game options retain upstream defaults, ranges and generation rules. All are transported in native slot data. Native behavior below requires experimental gameplay on an API 1.40 host; implementation does not establish full playthrough parity.
+## The YAML's (APRac2's)
 
-| YAML setting | Implementation |
+The options are APRac2's, as its Options Creator shows them. The room sends them to the mod in the slot data.
+
+| YAML option | In the mod |
 |---|---|
-| death_link | Native death edge reporting, incoming deaths and saved incoming-event deduplication |
-| starting_weapons | Original four selection modes; native delivery through indexed starting-item history |
-| randomize_megacorp_vendor | Original pool; a planet's checks are for sale at every planet's vendor once that planet is on the ship's map (its coordinates received, or you are on it), an open vendor at once; then ammo in the same list, and base weapon prices |
-| randomize_gadgetron_vendor | Original pool plus independent purchases, for sale once Barlow is on the ship's map; then ammo in the same list |
-| randomize_armor_vendor | The four armors as items (the best received worn) and four slots at the armor vendors, each for sale once the planet that starts selling its armor is on the ship's map; the 1,000,000 bolt slot never holds a progression item |
-| progressive_armor | With randomize_armor_vendor: four Armor Upgrades in the pool in place of the four armors, each giving the armor after the one worn; an upgrade in an armor vendor's slot shows that next armor's model, icon and description |
-| exclude_very_expensive_items | Original RYNO II/Zodiac placement rules |
-| skip_wupash_nebula | Native completion flag before travel |
-| enable_bolt_multiplier | Native kill reward callback temporarily enables the multiplier outside NG+ |
-| no_revisit_reward_change | Mod-owned query level-data override retains base bolt and XP rewards |
-| no_kill_reward_degradation | Native repeated-kill scale table set to 100% |
-| no_arena_reward_degradation | Native arena experience caps (per challenge) raised so kills never give less, and their base experience raised to the planet's other enemies' |
-| challenge_mode_bolt_rewards | Arena prizes (Arena_Prize) and the levels' hoverbike race and spaceship challenge prize tables, and the bolts Tabora's and Grelbin's Mystics pay for crystals and moonstones, ten times the game's while its challenge mode flag is off |
-| free_challenge_selection | Mod-owned query arena, hoverbike and spaceship menu/input overrides |
-| nanotech_xp_multiplier | Original inverse scaling of health XP requirements (20..600%, default 100) |
-| weapon_xp_multiplier | Original inverse scaling of weapon XP requirements (30..600%, default 100) |
-| extra_spaceship_challenge_locations | Original nine optional checks and native mission-flag scanning |
-| extend_weapon_progression | Extended upgrade thresholds and native level-up calls with the game's upgrade message (RaC1 weapons' third versions their own text); red experience bars while a version has experience to reach (Item_Colors); Walloper and Decoy XP handling |
-| first_person_mode_glitch_in_logic | Original disabled/easy/medium/hard access rules; native extras menu available outside NG+ |
+| death_link | Deaths sent and received, each once |
+| randomize_megacorp_vendor | A planet's checks are for sale at every planet's vendor once that planet is on the ship's map (its coordinates received, or you are on it), then ammo in the same list |
+| randomize_gadgetron_vendor | The same for Barlow's Gadgetron vendor |
+| skip_wupash_nebula | The Wupash Nebula flight counts as done |
+| enable_bolt_multiplier | The bolt multiplier works outside challenge mode |
+| no_revisit_reward_change | A planet visited again keeps its first rewards |
+| no_kill_reward_degradation | Killing the same enemy again gives as much |
+| free_challenge_selection | Every arena, hoverbike and spaceship challenge can be chosen from the start |
+| nanotech_xp_multiplier, weapon_xp_multiplier | The experience each level needs, scaled |
+| extra_spaceship_challenge_locations | Nine more checks |
+| extra_arena_challenge_locations | Twenty more checks; every arena challenge can be chosen from the start with it, the New Game+ ones aside |
+| extra_hoverbike_race_locations | Eight more checks |
+| extend_weapon_progression | Weapons reach every version by experience |
+| victory_conditions | The goal is sent when all of them are met |
+| starting_weapons, startable_coords, exclude_very_expensive_items, glitch_logic_difficulty | Used by the generator only |
 
-Archipelago common options, including start_inventory_from_pool, accessibility, item links, excluded locations and starting hints, retain framework processing. Starting items are included in the native receipt stream. Launcher settings control only the bridge and experimental activation.
+## The launcher's
+
+These change nothing the seed or its logic depends on: the connection (Server, Slot name, Password), Experimental native gameplay, Show what locations give, Reward models, Ship Shack buttons, Skip Clank sections, Item puzzles win when started, Boldan Nanotech at any hour, Raritanium Multiplier, and two that were options of this repository's old APWorld:
+
+- **Remove Arena Rewards Degradation**: arena kills give as much experience as the planet's other enemies, however many.
+- **Challenge Mode Bolt Rewards**: arena, hoverbike and spaceship challenges, and the Mystics on Tabora and Grelbin, pay ten times as many bolts, as in challenge mode.

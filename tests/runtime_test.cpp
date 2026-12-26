@@ -4,6 +4,7 @@
 #include <iostream>
 #include <map>
 #include <vector>
+#include "native_data.hpp"
 #include "runtime.hpp"
 #include "disc.hpp"
 using rac2ap::json;
@@ -82,6 +83,7 @@ int32_t original_text(int32_t id){
     // Feltzin's first challenge's description: longer than a slot, as Hrugis Cloud's is.
     if(id==0x2FDB||id==0xEFF||id==0x2E71)std::snprintf(text,sizeof text,"Story%0*d",110,0);
     else if(id==(disc_version=="ntsc"?0x2797:0x12E9))std::snprintf(text,sizeof text,"Trade %%d crystals for %%d bolts.");
+    else if(id==(disc_version=="ntsc"?0x27E1:0x1333))std::snprintf(text,sizeof text,"Trade %%d \x0cMoonstones\x08 for %%d bolts.");
     else if(id==0x2FDF)std::snprintf(text,sizeof text,"Race"); // Feltzin's race's description (NTSC)
     else if(id>=0x1000&&id<0x1000+56)std::snprintf(text,sizeof text,"Item%d",id-0x1000);
     else if(id==kPrompt)std::snprintf(text,sizeof text,"Buy the Item39 for %%d bolts?");
@@ -134,17 +136,6 @@ void original_vendor(int32_t){
     }
     std::memcpy(memory.at(root+0x740),&n,4);
 }
-// The armor vendor's own list: one row, Tetrafiber; and its purchase dialog, which wears the row's armor.
-static int armor_wears=0;
-void original_armor_vendor(){
-    const int32_t row[3]={0xEA93,25000,1},one=1;
-    std::memcpy(memory.at(0x21F240+0x140),row,sizeof row);std::memcpy(memory.at(0x21F240+0x740),&one,4);
-}
-void original_armor_buy(uint32_t answer,uint32_t){
-    int32_t state,yes;std::memcpy(&state,memory.at(0x21F240+0x84),4);std::memcpy(&yes,memory.at(answer),4);
-    int32_t cursor,price;std::memcpy(&cursor,memory.at(0x21F240+0x80),4);std::memcpy(&price,memory.at(0x21F240+0x144)+cursor*12,4);
-    if(state==3&&yes&&*reinterpret_cast<int32_t*>(memory.at(0x1A79F8))>=price)++armor_wears;
-}
 // An OpenRAC without the reward trigger's hook point: asking for it fails the mod, as OpenRAC does.
 static bool trigger_missing=false,hook_refused=false;
 void* hook_entry(const char* name,const char*){
@@ -162,8 +153,6 @@ int hook(openrac_mod*,const char* name,const char*,void* fn,void** original){
     else if(n=="Save_NewGame")*original=(void*)original_newgame;
     else if(n=="Moby_CountKill")*original=(void*)original_kill;
     else if(n=="Vendor_BuildList")*original=(void*)original_vendor;
-    else if(n=="ArmorVendor_BuildList")*original=(void*)original_armor_vendor;
-    else if(n=="ArmorVendor_Buy")*original=(void*)original_armor_buy;
     else if(n=="Vendor_Price")*original=(void*)original_price;
     else if(n=="Weapon_LevelUp")*original=(void*)original_level;
     else if(n=="Race_Win")*original=(void*)original_race;
@@ -308,13 +297,15 @@ int main(int argc,char** argv){
     json identity={{"seed","seed"},{"team",0},{"slot",1}};
     json options={{"skip_wupash_nebula",1},{"nanotech_xp_multiplier",600},{"weapon_xp_multiplier",30},
                   {"extend_weapon_progression",1},{"death_link",1},
-                  {"enable_bolt_multiplier",1},{"no_kill_reward_degradation",1},{"no_arena_reward_degradation",1},{"challenge_mode_bolt_rewards",1},{"no_revisit_reward_change",1},
-                  {"free_challenge_selection",1},{"first_person_mode_glitch_in_logic",3},{"extra_arena_challenge_locations",1},
-                  {"randomize_megacorp_vendor",1},{"randomize_gadgetron_vendor",1},{"randomize_armor_vendor",1},
-                  {"openrac",{{"active_locations",{10,11,12,13,14,20,21,22,120,130,32,33,31,40,41,50,51,54,55,61,70,86,90,91,110,111,121,141,143,172,180,181,182,191,300,301,324,331,350,351,352,353}}}}};
+                  {"enable_bolt_multiplier",1},{"no_kill_reward_degradation",1},{"no_revisit_reward_change",1},
+                  {"free_challenge_selection",1},{"glitch_logic_difficulty",3},{"extra_arena_challenge_locations",1},
+                  {"randomize_megacorp_vendor",1},{"randomize_gadgetron_vendor",1},
+                  {"victory_conditions",{"Defeat the Mutated Protopet"}}};
+    const json active_locations={10,11,12,13,14,20,21,22,120,130,32,33,31,40,41,50,51,54,55,61,70,86,90,91,110,111,121,141,143,172,180,181,182,191,300,301,261,212};
     const bool default_options=argc>2&&std::string(argv[2])=="--default-options";
-    if(default_options){options["free_challenge_selection"]=0;options["no_revisit_reward_change"]=0;options["no_arena_reward_degradation"]=0;options["challenge_mode_bolt_rewards"]=0;}
-    json state={{"connected",true},{"synced",true},{"identity",identity},{"options",options},
+    if(default_options){options["free_challenge_selection"]=0;options["no_revisit_reward_change"]=0;}
+    game.arena_rewards_full=game.challenge_bolts=!default_options;
+    json state={{"connected",true},{"synced",true},{"active_locations",active_locations},{"identity",identity},{"options",options},
                 {"items",json::array({{{"item",10}},{{"item",304}},{{"item",301}},{{"item",302}},{{"item",303}},{{"item",401}}})}};
     openrac_play_status status{};status.size=sizeof status;status.level=24;status.phase=OPENRAC_PLAY_PLAYING;status.loads=1;
     // An unbound save loaded (not on Aranos) is refused, not bound.
@@ -351,22 +342,28 @@ int main(int argc,char** argv){
             std::copy(keep.begin(),keep.end(),base);
         }
         require(((int32_t(*)(int32_t))hooks.at("Arena_Prize"))(2)==(default_options?1002:10020));
-        // Tabora's and Grelbin's Mystics: a sale (the count to 0, its 1,000 bolts each paid) is paid ten
+        // Tabora's and Grelbin's Mystics: a sale (the count to 0, its 1,000 or 3,000 bolts each paid) is paid ten
         // times and offered at that; not a trade, a load, another level, or challenge mode's own.
         const int32_t bolts_was=bolts();const int times=default_options?1:10;
         const auto put=[](int32_t v){std::memcpy(memory.at(0x1A79F8),&v,4);};
+        uint32_t count=0;
         const auto sale=[&](int before,int after,int level,int load,int32_t paid,int32_t want){
-            memory[0x1A79F8+0x22]=static_cast<uint8_t>(before);put(500);status.level=level;++status.loads;game.step(state,status);
-            const int32_t from=bolts();memory[0x1A79F8+0x22]=static_cast<uint8_t>(after);put(from+paid);status.loads+=load;
+            memory[count]=static_cast<uint8_t>(before);put(500);status.level=level;++status.loads;game.step(state,status);
+            const int32_t from=bolts();memory[count]=static_cast<uint8_t>(after);put(from+paid);status.loads+=load;
             game.step(state,status);require(bolts()==from+want);game.step(state,status);require(bolts()==from+want);};
-        const auto offer=[]{return text_at(((int32_t(*)(int32_t))hooks.at("Text_ById"))(disc_version=="ntsc"?0x2797:0x12E9));};
+        const auto offer=[&]{return text_at(((int32_t(*)(int32_t))hooks.at("Text_ById"))((status.level==19?0x27E1:0x2797)-(disc_version=="ntsc"?0:0x14AE)));};
         for(int level:{8,19}){
-            sale(7,0,level,0,7000,7000*times);sale(7,0,level,0,7020,7020+7000*(times-1));
-            sale(16,0,level,0,0,0);sale(20,4,level,0,20,20);sale(7,0,level,1,7000,7000);sale(7,0,1,0,7000,7000);
-            memory[0x1A7A0A]=1;sale(7,0,level,0,70000,70000);require(offer()=="Trade %d crystals for %d bolts.");
+            const int each=level==19?3000:1000;const uint32_t other=0x1A79F8+(level==19?0x22:0x24);
+            count=0x1A79F8+(level==19?0x24:0x22);
+            const std::string line=level==19?"Trade %d \x0cMoonstones\x08 for %d":"Trade %d crystals for %d";
+            memory[other]=9; // the other planet's, which stay
+            sale(7,0,level,0,7*each,7*each*times);sale(7,0,level,0,7*each+20,7*each+20+7*each*(times-1));
+            sale(16,0,level,0,0,0);sale(20,4,level,0,20,20);sale(7,0,level,1,7*each,7*each);sale(7,0,1,0,7*each,7*each);
+            memory[0x1A7A0A]=1;sale(7,0,level,0,70*each,70*each);require(offer()==line+" bolts.");
             memory[0x1A7A0A]=0;
             for(bool show:{false,true}){game.show_rewards=show;
-                require(offer()==(default_options?"Trade %d crystals for %d bolts.":"Trade %d crystals for %d0 bolts."));}
+                require(offer()==line+(default_options?" bolts.":"0 bolts."));}
+            require(memory[other]==9);memory[other]=0;
         }
         put(bolts_was);
         status.level=level_was;++status.loads;game.step(state,status);
@@ -477,7 +474,7 @@ int main(int argc,char** argv){
         require(!game.journal.checks.count(41));
         memory[0x1A7BC8+5]=1;status.level=4;status.loads=700;game.step(state,status);
         require(memory[0x1A7BC8+5]==0&&!game.journal.checks.count(41));
-        memory[0x1395B8+0x4D]=1;game.step(state,status);require(game.journal.checks.count(41)&&!game.journal.checks.count(320));
+        memory[0x1395B8+0x4D]=1;game.step(state,status);require(game.journal.checks.count(41)&&!game.journal.checks.count(251));
         memory[0x1A7BC8+5]=1;status.loads=701;game.step(state,status);require(memory[0x1A7BC8+5]==1);
         memory[0x1395B8+0x4D]=0;game.journal.checks.erase(41);memory[0x1A7BC8+5]=0;status.loads=1;
         std::memcpy(memory.at(table),keep,12);std::memset(memory.at(first),0,0x200);at(0,0,0);
@@ -909,22 +906,22 @@ int main(int argc,char** argv){
             require(text_at(text(d.race))==hex(d.race)+" Hookshot (Friend)"&&std::strcmp(unknown,"%s")==0);
             game.step(state,status);require(std::strcmp(unknown,"%s ?")==0);
             std::memcpy(memory.data()+joba_index,&second,4);require(text_at(text(d.race))==hex(d.race)&&std::strcmp(unknown,"%s ?")==0);
-            // Joba's second race (extra_hoverbike_race_locations, location 324): its item, the bolts it
+            // Joba's second race (extra_hoverbike_race_locations, location 261): its item, the bolts it
             // pays cut while the line is drawn and back the next tick; checked, the game's own line.
-            state["scouts"]["324"]={{"item",77},{"location",324},{"player",2},{"item_name","Hookshot"},{"player_name","Friend"}};
+            state["scouts"]["261"]={{"item",77},{"location",261},{"player",2},{"item_name","Hookshot"},{"player_name","Friend"}};
             game.step(state,status);
             require(text_at(text(d.race))==hex(d.race)+" Hookshot (Friend)"&&std::strcmp(bolts,"%s")==0);
             text(1);require(std::strcmp(bolts,"%s")==0); // the bolts' word, before the menu makes the line
             game.step(state,status);require(std::strcmp(bolts,"%s %d %s")==0&&std::strcmp(unknown,"%s ?")==0);
-            game.journal.checks.insert(324);require(text_at(text(d.race))==hex(d.race));
-            game.journal.checks.erase(324);state["scouts"].erase("324");
+            game.journal.checks.insert(261);require(text_at(text(d.race))==hex(d.race));
+            game.journal.checks.erase(261);state["scouts"].erase("261");
             // Maktar's arena (extra_arena_challenge_locations): the menu fetches "Prize:" (the footer + 5)
             // and the bolts' word, asks its challenge's prize (Arena_Prize), then, for a win count that is
-            // not 0, "Times won" (the footer - 1): challenge 2, location 331, its item in that box, the
+            // not 0, "Times won" (the footer - 1): challenge 2, location 212, its item in that box, the
             // count 1 until then, the line's format cut until the next text. The prize's line: the game's.
             {const int32_t prize_word=d.index==0x1B0904?0x2F44:d.index==0x1B0934?0xE69:0x2DDA,times_word=prize_word-6;
              auto arena_prize=(int32_t(*)(int32_t))hooks.at("Arena_Prize");
-             state["scouts"]["331"]={{"item",77},{"location",331},{"player",2},{"item_name","Bow"},{"player_name","Friend"}};
+             state["scouts"]["212"]={{"item",77},{"location",212},{"player",2},{"item_name","Bow"},{"player_name","Friend"}};
              status.level=2;game.step(state,status);
              uint8_t& won=memory[1283562];won=0;
              char* times=reinterpret_cast<char*>(memory.data()+(d.index==0x1B0934?0x1B1398:0x1B1328));
@@ -941,16 +938,16 @@ int main(int argc,char** argv){
              ask(1);require(won==0&&box()==hex(times_word)); // no item known: the game's
              ask(0);require(won==0&&box()==hex(times_word)); // the story's
              // Too long for the box: it waits, scrolls to its end, waits and begins again.
-             state["scouts"]["331"]["item_name"]="Progressive Master Sword";
+             state["scouts"]["212"]["item_name"]="Progressive Master Sword";
              const std::string full="Progressive Master Sword (Friend)";
              const auto after=[&](int ticks){std::string seen;for(int i=0;i<ticks;++i){game.step(state,status);ask(2);seen=box();}return seen;};
              for(int i=0;i<4;++i)game.step(state,status); // away from the menu
              require(after(1)==full.substr(0,16)&&after(74)==full.substr(0,16)&&after(1)==full.substr(1,16));
              require(after(10)==full.substr(2,16)&&after(160)==full.substr(full.size()-16)&&after(75)==full.substr(0,16));
              // Won and checked: the game's boxes.
-             won=1;game.step(state,status);require(game.journal.checks.count(331));
+             won=1;game.step(state,status);require(game.journal.checks.count(212));
              ask(2);require(won==1&&box()==hex(times_word)&&std::strcmp(times,"%s %d")==0);
-             won=0;game.journal.checks.erase(331);state["scouts"].erase("331");status.level=11;game.step(state,status);}
+             won=0;game.journal.checks.erase(212);state["scouts"].erase("212");status.level=11;game.step(state,status);}
             std::memcpy(memory.data()+d.index,&first,4);std::memcpy(memory.data()+joba_index,&first,4);std::memset(unknown,0,5);
         }
         {   // A coordinates location (Oozla's Maktar Nebula coordinates, location 11), checked: the game's
@@ -1062,72 +1059,15 @@ int main(int argc,char** argv){
     game.item_give(22);game.vendor(0);require(word(0x21F240+0x740)==2);
     require(word(0x21F240+0x144+24)==1); // the ammo still listed after the slot
     require(word(0x21F240+0x140)==26); // Ownership did not hide its independent purchase check.
-    {   // The armor vendor: the open planets' slots at their armors' prices, bought as checks.
-        auto put=[&](uint32_t a,int32_t v){std::memcpy(memory.at(a),&v,4);};
-        const std::string kept_metadata=metadata;const uint32_t root=0x21F240,row=root+0x140;
-        int32_t kept[25];std::memcpy(kept,memory.at(0x139948),sizeof kept);
-        const int32_t kept_screen=word(0x1A8BB0),kept_bolts=bolts(),kept_kind=word(root+0x50);
-        int32_t planets[25]={24,9,19};std::memcpy(memory.at(0x139948),planets,sizeof planets);
-        put(0x1A8BB0,5);put(root+0x50,3);put(root+0x80,0);put(root+0x88,1);put(root+0x90,0);
-        auto list=(void(*)())hooks.at("ArmorVendor_BuildList");auto buy=(void(*)(uint32_t,uint32_t))hooks.at("ArmorVendor_Buy");
-        list();require(word(root+0x740)==2); // Dobbo's and Grelbin's
-        require(word(row)==0xEA93&&word(row+4)==25000&&word(row+8)==1);
-        require(word(row+12)==0xEA96&&word(row+16)==1000000&&word(row+20)==4&&word(row+28)==0);
-        // Snivelak's coordinates while it is up: its slot at once, the cursor on the same armor.
-        put(root+0x80,1);planets[3]=16;std::memcpy(memory.at(0x139948),planets,sizeof planets);
-        game.vendor_refresh();require(word(root+0x740)==3&&word(row+16)==250000&&word(root+0x80)==2);
-        put(root+0x80,0);put(0x300000,1);
-        // Too few bolts: nothing bought, and the game never wears the slot's armor.
-        put(0x1A79F8,24999);put(root+0x84,3);buy(0x300000,0);
-        require(!game.journal.checks.count(350)&&bolts()==24999&&armor_wears==0);
-        put(0x300000,0);put(0x1A79F8,30000);buy(0x300000,0);require(!game.journal.checks.count(350)); // no
-        put(0x300000,1);put(root+0x84,2);buy(0x300000,0);require(!game.journal.checks.count(350)); // not yet
-        put(root+0x84,3);buy(0x300000,0);
-        require(game.journal.checks.count(350)&&bolts()==5000&&armor_wears==0&&word(0x300000)==0);
-        require(word(root+0x740)==2&&word(row+8)==3&&word(root+0x90)==1); // its row gone, the next shown
-        require(memory[0x1A7A18]==0); // the slot's armor is not worn
-        put(root+0x84,0);put(root+0x90,0);
-        // The best armor received is worn, and the menu's closing puts that one back.
-        const auto items=state["items"];
-        state["items"].push_back({{"item",405}});game.step(state,status);
-        require(memory[0x1A7A18]==3&&memory[0x1AD1C0]==3);
-        state["items"].push_back({{"item",403}});game.step(state,status);require(memory[0x1A7A18]==3);
-        // The menu's texts for a row: its reward's name for its name and its description; not after it.
-        const auto text=(int32_t(*)(int32_t))hooks.at("Text_ById");
-        put(0x1A8B60+12,0x2344);put(0x1AD250+12,0x2345);put(0x1AD250+4,0x2346);put(root+0x80,0);
-        const auto scouts=state["scouts"];
-        auto says=[&](int32_t id){return std::string(reinterpret_cast<const char*>(memory.data()+static_cast<uint32_t>(text(id))));};
-        const std::string about=says(0x2346);
-        state["scouts"]["352"]={{"item",77},{"location",352},{"player",2},{"item_name","Hookshot"},{"player_name","Friend"}};
-        game.step(state,status);
-        require(says(0x2344)=="Hookshot (Friend)"&&says(0x2345)=="Hookshot (Friend)");
-        state["scouts"]["352"]={{"item",403},{"location",352},{"player",1}};game.step(state,status);
-        require(says(0x2344)=="Tetrafiber Armor"&&says(0x2345)==about);
-        // Armor Upgrades (progressive_armor): each the armor after the one worn, up to Carbonox; one for
-        // sale has the next armor's description.
-        memory[0x1A7A18]=0;memory[0x1AD1C0]=0;
-        state["scouts"]["352"]={{"item",402},{"location",352},{"player",1}};
+    {   // Armor Upgrades: each the armor after the one worn, up to Carbonox.
+        const auto items=state["items"];const std::string kept_metadata=metadata;
         static const char* const kArmors[]={"Tetrafiber","Duraplate","Electrosteel","Carbonox","Carbonox"};
         for(int k=0;k<5;++k){
-            const int next=std::min(4,k+1);
-            game.step(state,status);
-            for(int i=1;i<=4;++i)put(0x1AD250+i*4,i==3?0x2345:0x2350+i);
-            require(says(0x2344)=="Armor Upgrade");
-            if(next!=3)require(says(0x2345)==says(0x2350+next));
             state["items"].push_back({{"item",402}});game.step(state,status);
-            require(memory[0x1A7A18]==next&&memory[0x1AD1C0]==next);
+            require(memory[0x1A7A18]==std::min(4,k+1));
             require(notice_text==std::string("Received Armor Upgrade: ")+kArmors[k]+" Armor");
         }
-        for(int i=1;i<=4;++i)put(0x1AD250+i*4,0);
-        state["scouts"]["352"]={{"item",403},{"location",352},{"player",1}};put(0x1AD250+12,0x2345);put(0x1AD250+4,0x2346);game.step(state,status);
-        put(root+0x50,0);require(says(0x2344)!="Tetrafiber Armor");put(root+0x50,3); // another vendor's menu
-        state["scouts"]=scouts;put(0x1A8B60+12,0);put(0x1AD250+12,0);put(0x1AD250+4,0);
-        // As it was: the items, the save's data and its words.
-        state["items"]=items;metadata=kept_metadata;memory[0x1A7A18]=0;memory[0x1AD1C0]=0;
-        std::memcpy(memory.at(0x139948),kept,sizeof kept);put(root+0x50,kept_kind);put(root+0x740,0);
-        for(int i=0;i<15;++i)put(row+i*4,0);
-        put(root+0x80,0);put(root+0x88,0);put(0x1A8BB0,kept_screen);put(0x1A79F8,kept_bolts);
-        game.changed_save();game.step(state,status);require(!game.journal.checks.count(350));
+        state["items"]=items;metadata=kept_metadata;memory[0x1A7A18]=0;game.changed_save();game.step(state,status);
     }
     auto saved=metadata;
     state["items"].push_back({{"item",304}});game.step(state,status);require(bolts()==20000);
@@ -1255,7 +1195,29 @@ int main(int argc,char** argv){
     state["death_events"]=json::array({{{"time",123.0}}});game.step(state,status);
     require(word(0x18C2EC)==0&&game.journal.deaths.count(123.0));
     std::memcpy(memory.at(0x18C2EC),&health,4);game.step(state,status);require(word(0x18C2EC)==10);
-    status.level=20;victory=true;game.step(state,status);require(game.journal.goal);
+    {   // The victory conditions: all of the seed's. The Protopet beaten is kept in the save.
+        const auto fresh=metadata;const auto items=state["items"];
+        const auto again=[&](const json& goals){metadata=fresh;state["items"]=items;state["options"]["victory_conditions"]=goals;
+            game.changed_save();status.level=20;victory=false;game.step(state,status);require(!game.journal.goal);};
+        const auto give=[&](int id){state["items"].push_back({{"item",id}});game.step(state,status);};
+        const json native=json::parse(kNativeData);
+        const auto count_of=[&](int id){const auto& got=game.journal.applied;return static_cast<int>(std::count(got.begin(),got.end(),id));};
+        again({"Get all Platinum Bolts"});
+        for(int have=count_of(301);have<40;++have){require(!game.journal.goal);give(301);}
+        require(game.journal.goal&&!game.journal.protopet);
+        for(const char* goal:{"Get all Weapons","Get all Gadgets"}){
+            again({goal});
+            for(const auto& id:native["goals"][goal])if(!count_of(id)){require(!game.journal.goal);give(id);}
+            require(game.journal.goal&&!game.journal.protopet);
+        }
+        again({"Defeat the Mutated Protopet","Get all Platinum Bolts"});
+        victory=true;game.step(state,status);require(game.journal.protopet&&!game.journal.goal);
+        victory=false;game.changed_save();game.step(state,status);require(game.journal.protopet&&!game.journal.goal);
+        for(int have=count_of(301);have<40;++have)give(301);
+        require(game.journal.goal);
+        again({"Defeat the Mutated Protopet"});
+    }
+    victory=true;game.step(state,status);require(game.journal.goal);
     state["connected"]=true;state["identity"]["seed"]="foreign";
     bool rejected=false;try{game.step(state,status);}catch(const std::exception&){rejected=true;}
     require(rejected&&!game.active());require(decision(OPENRAC_PLAY_QUERY_CHALLENGE_AVAILABLE,0,1)==0);require(decision(OPENRAC_PLAY_QUERY_ITEM_RESPAWN,1,0)==1);int before=grants;game.item_give(36);require(grants==before);

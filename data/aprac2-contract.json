@@ -7,9 +7,9 @@
   },
   "source_sha256": {
     "data/Items.py": "2b140a9f6d17ce8b376aebc66a31d1bc24ac5e4c49956ff341f886d1c9dc7706",
-    "data/Locations.py": "9d56e91edd692513c2152dc73de4ce91fd75b345f3f78751ca7496a34a8d357b",
-    "data/Planets.py": "d7cbdf464fb4636e7ecf06c684a77ba6d89ec89f6dc20489e0df455b3951155b",
-    "ClientCheckLocations.py": "225b9344a9bcac7488bd1c0aafe1a908ef9ae10e8d25e0f2daff1185fa9b4fa5"
+    "data/Locations.py": "136b34c861699628fe3ba73380aea6cced1b765bee4872b81d246304a144618a",
+    "data/Planets.py": "1d7779f09bdb8995dd5b88aed8a0c2bf658bfae4e83e6309674f2cade4f82011",
+    "ClientCheckLocations.py": "c76ee634aeaaedf961fe02f6f16e21838caf458178e745122e4f188c25b529b8"
   },
   "items": [
     {
@@ -845,34 +845,6 @@
       "id": 402,
       "name": "Armor Upgrade",
       "kind": "ProgressiveUpgradeData"
-    },
-    {
-      "symbol": "TETRAFIBER_ARMOR",
-      "id": 403,
-      "name": "Tetrafiber Armor",
-      "kind": "ArmorData",
-      "game_value": 1
-    },
-    {
-      "symbol": "DURAPLATE_ARMOR",
-      "id": 404,
-      "name": "Duraplate Armor",
-      "kind": "ArmorData",
-      "game_value": 2
-    },
-    {
-      "symbol": "ELECTROSTEEL_ARMOR",
-      "id": 405,
-      "name": "Electrosteel Armor",
-      "kind": "ArmorData",
-      "game_value": 3
-    },
-    {
-      "symbol": "CARBONOX_ARMOR",
-      "id": 406,
-      "name": "Carbonox Armor",
-      "kind": "ArmorData",
-      "game_value": 4
     }
   ],
   "locations": [
@@ -965,6 +937,94 @@
       "flag": null
     },
     {
+      "symbol": "MAKTAR_ARENA_HAZARD_CHALLENGE",
+      "id": 211,
+      "name": "Maktar: Arena Challenge - Hazard Challenge - Watch Your Step!",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
+      "flag": "lambda ram: ram.maktar_battle_victories + 3"
+    },
+    {
+      "symbol": "MAKTAR_ARENA_CHAINBLADE_CHALLENGE",
+      "id": 212,
+      "name": "Maktar: Arena Challenge - Chainblade Challenge",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
+      "flag": "lambda ram: ram.maktar_battle_victories + 1"
+    },
+    {
+      "symbol": "MAKTAR_ARENA_TIME_CHALLENGE_30",
+      "id": 213,
+      "name": "Maktar: Arena Challenge - Time Challenge - Kill 30 enemies in 30 seconds",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
+      "flag": "lambda ram: ram.maktar_battle_victories + 2"
+    },
+    {
+      "symbol": "MAKTAR_ARENA_BRAWLER",
+      "id": 214,
+      "name": "Maktar: Arena Challenge - Battle the B2 Brawler",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
+      "flag": "lambda ram: ram.maktar_battle_victories + 4"
+    },
+    {
+      "symbol": "MAKTAR_ARENA_TIME_CHALLENGE_60",
+      "id": 215,
+      "name": "Maktar: Arena Challenge - Time Challenge - Kill 60 enemies in 60 seconds",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
+      "flag": "lambda ram: ram.maktar_battle_victories + 5"
+    },
+    {
+      "symbol": "MAKTAR_ARENA_MEGA_CHALLENGE",
+      "id": 216,
+      "name": "Maktar: Arena Challenge - Mega Challenge!",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
+      "flag": "lambda ram: ram.maktar_battle_victories + 6"
+    },
+    {
+      "symbol": "MAKTAR_ARENA_LANCER_CHALLENGE",
+      "id": 217,
+      "name": "Maktar: Arena Challenge - Limited Weapon Challenge - Use Only 200 Lancer Shots",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
+      "flag": "lambda ram: ram.maktar_battle_victories + 7"
+    },
+    {
+      "symbol": "MAKTAR_ARENA_NUKE_CHALLENGE",
+      "id": 218,
+      "name": "Maktar: Arena Challenge - Limited Weapon Challenge - Kill all enemies with 8 Mini-Nuke shots",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
+      "flag": "lambda ram: ram.maktar_battle_victories + 96"
+    },
+    {
+      "symbol": "MAKTAR_ARENA_TAG_TEAM_BATTLE",
+      "id": 219,
+      "name": "Maktar: Arena Challenge - Tag Team Battle - Chainblade and B2 Brawler",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
+      "flag": "lambda ram: ram.maktar_battle_victories + 8"
+    },
+    {
+      "symbol": "MAKTAR_ARENA_ENDURANCE_CHALLENGE",
+      "id": 220,
+      "name": "Maktar: Arena Challenge - Endurance Challenge!",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
+      "flag": "lambda ram: ram.maktar_battle_victories + 9"
+    },
+    {
+      "symbol": "MAKTAR_ARENA_ULTIMATE_CHALLENGE",
+      "id": 221,
+      "name": "Maktar: Arena Challenge - Ultimate Challenge!",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
+      "flag": "lambda ram: ram.maktar_battle_victories + 10"
+    },
+    {
       "symbol": "ENDAKO_CLANK_APARTMENT_SS",
       "id": 30,
       "name": "Endako: Clank's Apartment - Swingshot",
@@ -1051,6 +1111,38 @@
       "vendor": false,
       "enabled_when": null,
       "flag": null
+    },
+    {
+      "symbol": "BARLOW_HOVERBIKE_RACE_2",
+      "id": 251,
+      "name": "Barlow: Hoverbike Race - Intermediate Circuit",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['extra_hoverbike_race_locations']",
+      "flag": "lambda ram: ram.barlow_hoverbike_victories + 1"
+    },
+    {
+      "symbol": "BARLOW_HOVERBIKE_RACE_3",
+      "id": 252,
+      "name": "Barlow: Hoverbike Race - Vukovar Circuit",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['extra_hoverbike_race_locations']",
+      "flag": "lambda ram: ram.barlow_hoverbike_victories + 2"
+    },
+    {
+      "symbol": "BARLOW_HOVERBIKE_RACE_4",
+      "id": 253,
+      "name": "Barlow: Hoverbike Race - Assault Circuit",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['extra_hoverbike_race_locations']",
+      "flag": "lambda ram: ram.barlow_hoverbike_victories + 3"
+    },
+    {
+      "symbol": "BARLOW_HOVERBIKE_RACE_5",
+      "id": 254,
+      "name": "Barlow: Hoverbike Race - Expert Circuit",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['extra_hoverbike_race_locations']",
+      "flag": "lambda ram: ram.barlow_hoverbike_victories + 4"
     },
     {
       "symbol": "FELTZIN_DEFEAT_THUG_SHIPS",
@@ -1371,6 +1463,110 @@
       "vendor": false,
       "enabled_when": null,
       "flag": null
+    },
+    {
+      "symbol": "JOBA_ARENA_ARACHNOID_BATTLE",
+      "id": 231,
+      "name": "Joba: Arena Challenge - Arachnoid Battle",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
+      "flag": "lambda ram: ram.joba_battle_victories + 2"
+    },
+    {
+      "symbol": "JOBA_ARENA_DAMAGE_AVOIDANCE_CHALLENGE",
+      "id": 232,
+      "name": "Joba: Arena Challenge - Damage Avoidance Challenge - Don't Take A Hit!",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
+      "flag": "lambda ram: ram.joba_battle_victories + 3"
+    },
+    {
+      "symbol": "JOBA_ARENA_HAZARD_CAGE_MATCH",
+      "id": 233,
+      "name": "Joba: Arena Challenge - Hazard Cage Match - Look Out Below!",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
+      "flag": "lambda ram: ram.joba_battle_victories + 4"
+    },
+    {
+      "symbol": "JOBA_ARENA_TIME_CHALLENGE_90",
+      "id": 234,
+      "name": "Joba: Arena Challenge - Time Challenge - Kill 90 Enemies in 90 Seconds",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
+      "flag": "lambda ram: ram.joba_battle_victories + 5"
+    },
+    {
+      "symbol": "JOBA_ARENA_MEGAPEDE_BATTLE",
+      "id": 235,
+      "name": "Joba: Arena Challenge - Megapede Battle",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
+      "flag": "lambda ram: ram.joba_battle_victories + 6"
+    },
+    {
+      "symbol": "JOBA_ARENA_WRENCH_CHALLENGE",
+      "id": 236,
+      "name": "Joba: Arena Challenge - Limited Weapon Challenge - Use Only The Wrench",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
+      "flag": "lambda ram: ram.joba_battle_victories + 7"
+    },
+    {
+      "symbol": "JOBA_ARENA_TIMED_LANCER_60",
+      "id": 237,
+      "name": "Joba: Arena Challenge - Timed Limited Weapon Challenge - Lancer all enemies in 60 seconds",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
+      "flag": "lambda ram: ram.joba_battle_victories + 10"
+    },
+    {
+      "symbol": "JOBA_ARENA_TIMED_MEGAPEDE",
+      "id": 238,
+      "name": "Joba: Arena Challenge - Timed Challenge - Kill Megapede in 3 Minutes",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
+      "flag": "lambda ram: ram.joba_battle_victories + 8"
+    },
+    {
+      "symbol": "JOBA_ARENA_IMPOSSIBLE_CHALLENGE",
+      "id": 239,
+      "name": "Joba: Arena Challenge - The Impossible Challenge",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
+      "flag": "lambda ram: ram.joba_battle_victories + 9"
+    },
+    {
+      "symbol": "JOBA_HOVERBIKE_RACE_2",
+      "id": 261,
+      "name": "Joba: Hoverbike Race - Intermediate Circuit",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['extra_hoverbike_race_locations']",
+      "flag": "lambda ram: ram.joba_hoverbike_victories + 1"
+    },
+    {
+      "symbol": "JOBA_HOVERBIKE_RACE_3",
+      "id": 262,
+      "name": "Joba: Hoverbike Race - Joba Circuit",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['extra_hoverbike_race_locations']",
+      "flag": "lambda ram: ram.joba_hoverbike_victories + 2"
+    },
+    {
+      "symbol": "JOBA_HOVERBIKE_RACE_4",
+      "id": 263,
+      "name": "Joba: Hoverbike Race - Assault Circuit",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['extra_hoverbike_race_locations']",
+      "flag": "lambda ram: ram.joba_hoverbike_victories + 3"
+    },
+    {
+      "symbol": "JOBA_HOVERBIKE_RACE_5",
+      "id": 264,
+      "name": "Joba: Hoverbike Race - Expert Circuit",
+      "vendor": false,
+      "enabled_when": "lambda options_dict: options_dict['extra_hoverbike_race_locations']",
+      "flag": "lambda ram: ram.joba_hoverbike_victories + 4"
     },
     {
       "symbol": "TODANO_SEARCH_ROCKET_SILO",
@@ -1859,262 +2055,6 @@
       "vendor": true,
       "enabled_when": null,
       "flag": "lambda ram: ram.secondary_inventory + Items.WALLOPER.offset"
-    },
-    {
-      "symbol": "DOBBO_ARMOR_VENDOR",
-      "id": 350,
-      "name": "Dobbo: Armor Vendor - Tetrafiber Armor",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['randomize_armor_vendor']",
-      "flag": null
-    },
-    {
-      "symbol": "BOLDAN_ARMOR_VENDOR",
-      "id": 351,
-      "name": "Boldan: Armor Vendor - Duraplate Armor",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['randomize_armor_vendor']",
-      "flag": null
-    },
-    {
-      "symbol": "SNIVELAK_ARMOR_VENDOR",
-      "id": 352,
-      "name": "Snivelak: Armor Vendor - Electrosteel Armor",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['randomize_armor_vendor']",
-      "flag": null
-    },
-    {
-      "symbol": "GRELBIN_ARMOR_VENDOR",
-      "id": 353,
-      "name": "Grelbin: Armor Vendor - Carbonox Armor",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['randomize_armor_vendor']",
-      "flag": null
-    },
-    {
-      "symbol": "BARLOW_HOVERBIKE_RACE_2",
-      "id": 320,
-      "name": "Barlow: Hoverbike Race 2",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['extra_hoverbike_race_locations']",
-      "flag": "lambda ram: ram.barlow_race_wins + 1"
-    },
-    {
-      "symbol": "BARLOW_HOVERBIKE_RACE_3",
-      "id": 321,
-      "name": "Barlow: Hoverbike Race 3",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['extra_hoverbike_race_locations']",
-      "flag": "lambda ram: ram.barlow_race_wins + 2"
-    },
-    {
-      "symbol": "BARLOW_HOVERBIKE_RACE_4",
-      "id": 322,
-      "name": "Barlow: Hoverbike Race 4",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['extra_hoverbike_race_locations']",
-      "flag": "lambda ram: ram.barlow_race_wins + 3"
-    },
-    {
-      "symbol": "BARLOW_HOVERBIKE_RACE_5",
-      "id": 323,
-      "name": "Barlow: Hoverbike Race 5",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['extra_hoverbike_race_locations']",
-      "flag": "lambda ram: ram.barlow_race_wins + 4"
-    },
-    {
-      "symbol": "JOBA_HOVERBIKE_RACE_2",
-      "id": 324,
-      "name": "Joba: Hoverbike Race 2",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['extra_hoverbike_race_locations']",
-      "flag": "lambda ram: ram.joba_race_wins + 1"
-    },
-    {
-      "symbol": "JOBA_HOVERBIKE_RACE_3",
-      "id": 325,
-      "name": "Joba: Hoverbike Race 3",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['extra_hoverbike_race_locations']",
-      "flag": "lambda ram: ram.joba_race_wins + 2"
-    },
-    {
-      "symbol": "JOBA_HOVERBIKE_RACE_4",
-      "id": 326,
-      "name": "Joba: Hoverbike Race 4",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['extra_hoverbike_race_locations']",
-      "flag": "lambda ram: ram.joba_race_wins + 3"
-    },
-    {
-      "symbol": "JOBA_HOVERBIKE_RACE_5",
-      "id": 327,
-      "name": "Joba: Hoverbike Race 5",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['extra_hoverbike_race_locations']",
-      "flag": "lambda ram: ram.joba_race_wins + 4"
-    },
-    {
-      "symbol": "MAKTAR_ARENA_HAZARD_CHALLENGE",
-      "id": 330,
-      "name": "Maktar: Arena Hazard Challenge",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
-      "flag": "lambda ram: ram.game_flags + 52"
-    },
-    {
-      "symbol": "MAKTAR_ARENA_CHAINBLADE_CHALLENGE",
-      "id": 331,
-      "name": "Maktar: Arena Chainblade Challenge",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
-      "flag": "lambda ram: ram.game_flags + 50"
-    },
-    {
-      "symbol": "MAKTAR_ARENA_TIME_CHALLENGE_30_ENEMIES",
-      "id": 332,
-      "name": "Maktar: Arena Time Challenge - 30 Enemies",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
-      "flag": "lambda ram: ram.game_flags + 51"
-    },
-    {
-      "symbol": "MAKTAR_ARENA_B2_BRAWLER_BATTLE",
-      "id": 333,
-      "name": "Maktar: Arena B2 Brawler Battle",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
-      "flag": "lambda ram: ram.game_flags + 53"
-    },
-    {
-      "symbol": "MAKTAR_ARENA_TIME_CHALLENGE_60_ENEMIES",
-      "id": 334,
-      "name": "Maktar: Arena Time Challenge - 60 Enemies",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
-      "flag": "lambda ram: ram.game_flags + 54"
-    },
-    {
-      "symbol": "MAKTAR_ARENA_MEGA_CHALLENGE",
-      "id": 335,
-      "name": "Maktar: Arena Mega Challenge",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
-      "flag": "lambda ram: ram.game_flags + 55"
-    },
-    {
-      "symbol": "MAKTAR_ARENA_HEAVY_LANCER_CHALLENGE",
-      "id": 336,
-      "name": "Maktar: Arena Heavy Lancer Challenge",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
-      "flag": "lambda ram: ram.game_flags + 56"
-    },
-    {
-      "symbol": "MAKTAR_ARENA_MINI_NUKE_CHALLENGE",
-      "id": 337,
-      "name": "Maktar: Arena Mini-Nuke Challenge",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
-      "flag": "lambda ram: ram.game_flags + 145"
-    },
-    {
-      "symbol": "MAKTAR_ARENA_TAG_TEAM_BATTLE",
-      "id": 338,
-      "name": "Maktar: Arena Tag Team Battle",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
-      "flag": "lambda ram: ram.game_flags + 57"
-    },
-    {
-      "symbol": "MAKTAR_ARENA_ENDURANCE_CHALLENGE",
-      "id": 339,
-      "name": "Maktar: Arena Endurance Challenge",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
-      "flag": "lambda ram: ram.game_flags + 58"
-    },
-    {
-      "symbol": "MAKTAR_ARENA_ULTIMATE_CHALLENGE",
-      "id": 340,
-      "name": "Maktar: Arena Ultimate Challenge",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
-      "flag": "lambda ram: ram.game_flags + 59"
-    },
-    {
-      "symbol": "JOBA_ARENA_ARACHNOID_BATTLE",
-      "id": 341,
-      "name": "Joba: Arena Arachnoid Battle",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
-      "flag": "lambda ram: ram.game_flags + 63"
-    },
-    {
-      "symbol": "JOBA_ARENA_DAMAGE_AVOIDANCE_CHALLENGE",
-      "id": 342,
-      "name": "Joba: Arena Damage Avoidance Challenge",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
-      "flag": "lambda ram: ram.game_flags + 64"
-    },
-    {
-      "symbol": "JOBA_ARENA_HAZARD_CAGE_MATCH",
-      "id": 343,
-      "name": "Joba: Arena Hazard Cage Match",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
-      "flag": "lambda ram: ram.game_flags + 65"
-    },
-    {
-      "symbol": "JOBA_ARENA_TIME_CHALLENGE_90_ENEMIES",
-      "id": 344,
-      "name": "Joba: Arena Time Challenge - 90 Enemies",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
-      "flag": "lambda ram: ram.game_flags + 66"
-    },
-    {
-      "symbol": "JOBA_ARENA_MEGAPEDE_BATTLE",
-      "id": 345,
-      "name": "Joba: Arena Megapede Battle",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
-      "flag": "lambda ram: ram.game_flags + 67"
-    },
-    {
-      "symbol": "JOBA_ARENA_WRENCH_CHALLENGE",
-      "id": 346,
-      "name": "Joba: Arena Wrench Challenge",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
-      "flag": "lambda ram: ram.game_flags + 68"
-    },
-    {
-      "symbol": "JOBA_ARENA_HEAVY_LANCER_CHALLENGE",
-      "id": 347,
-      "name": "Joba: Arena Heavy Lancer Challenge",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
-      "flag": "lambda ram: ram.game_flags + 71"
-    },
-    {
-      "symbol": "JOBA_ARENA_MEGAPEDE_TIME_CHALLENGE",
-      "id": 348,
-      "name": "Joba: Arena Megapede Time Challenge",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
-      "flag": "lambda ram: ram.game_flags + 69"
-    },
-    {
-      "symbol": "JOBA_ARENA_IMPOSSIBLE_CHALLENGE",
-      "id": 349,
-      "name": "Joba: Arena Impossible Challenge",
-      "vendor": false,
-      "enabled_when": "lambda options_dict: options_dict['extra_arena_challenge_locations']",
-      "flag": "lambda ram: ram.game_flags + 70"
     }
   ],
   "check_maps": {

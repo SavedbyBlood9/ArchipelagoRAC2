@@ -13,8 +13,8 @@
 # push a tag, nothing else. The libraries are not signed.
 #
 # ArchipelagoRAC2's own steps: the client is packaged by tools/package_native_mod.py (which adds
-# the original APRac2 MIT notice and the credits to each archive), and the APWorld and the YAML
-# template are published beside the archives.
+# the original APRac2 MIT notice and the credits to each archive). The APWorld is APRac2's own
+# (github.com/jacobmix/APRac2) and is not published here.
 #
 # The SDK: OpenRAC's own sdk/ at OPENRAC_REF below, the commit of the Mod SDK 1.42.3 release
 # (sdk-v1.42.3): mod API 1.42, with the RAC2 reward trigger and Boldan clock hook points the
@@ -243,18 +243,13 @@ jobs:
           for mod in $(ls dist/*.zip | grep -E -- "$platforms" | sed -E 's#.*/(.*)-[a-z]+-[a-z0-9_]+\.zip#\1#' | sort -u); do
             python "$SDK/tools/package_mod.py" --merge dist/"$mod"-*.zip -o dist/"$mod".zip
           done
-          # The APWorld and the YAML template, for the Archipelago side.
-          python tools/package_apworld.py
-          cp templates/ArchipelagoRAC2.yaml dist/
-          (cd dist && sha256sum *.zip *.apworld *.yaml > SHA256SUMS)
+          (cd dist && sha256sum *.zip > SHA256SUMS)
           cat dist/SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mods
           path: |
             dist/*.zip
-            dist/*.apworld
-            dist/*.yaml
             dist/SHA256SUMS
           if-no-files-found: error
 
