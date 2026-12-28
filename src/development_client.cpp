@@ -33,6 +33,7 @@ void load(openrac::Mod& mod) {
         runtime->arena_rewards_full=mod.setting<bool>("no_arena_reward_degradation");
         runtime->challenge_bolts=mod.setting<bool>("challenge_mode_bolt_rewards");
         runtime->ship_shack_buttons=mod.setting<std::string>("ship_shack_buttons");
+        runtime->server_name=server;runtime->slot_name=slot;
         runtime->install();
     }
     bridge.start(server,slot,mod.setting<std::string>("password"));

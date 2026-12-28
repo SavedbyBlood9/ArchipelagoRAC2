@@ -49,6 +49,7 @@ public:
     int arena_words_=0,arena_box_=-1,box_location_=-1;uint32_t arena_win_=0;unsigned box_seen_=0,box_since_=0;
     ~Runtime();
     void fault(const std::string& reason);
+    std::string server_name,slot_name; // the settings, for the connection's line
     void install();
     void tick();
     void step(const json& state,const openrac_play_status& status);
@@ -167,7 +168,16 @@ private:
     uint32_t race_cut_[2]={};int race_cut_level_=-1;bool arena_cut_=false;
     bool landing_hidden_=false;uint8_t landing_real_=0;int landing_item_=-1,landing_from_=-1,landing_ticks_=0;uint32_t landing_loads_=~0u;
     std::string last_status_;
-    int notice_frames_=0; // frames left before the "Received ..." line is cleared
+    int notice_frames_=0; // frames left before the line at the top of the screen is cleared
+    // The room's line there, as the Ratchet & Clank Archipelago mod's: connected, refused, lost. While the
+    // campaign cannot be played for it, it stays.
+    std::string connection_line_,fault_;bool notice_held_=false;
+    void notice(const std::string& line);
+    // The items received, still to be named there (each with how many), and the ones named now.
+    std::vector<std::pair<std::string,int>> got_items_,got_shown_;
+    void got_item(const std::string& name);
+    void show_received(int phase);
+    void connection_notice(const json& state);
     std::set<int> active_locations_;
     std::map<int,json> items_;
     std::map<int,int> item_locations_,planet_locations_;

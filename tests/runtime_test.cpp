@@ -294,6 +294,30 @@ int main(int argc,char** argv){
         set(0x1A79F8+8,4+4);((void(*)())hooks["Hero_UpdateCollectionProgress"])();require(saw("nanotech level 4 reached"));
         set(0x1A79F8+8,health);set(0x1A79F0,0);set(0x1A79F8+4,0);memory[0x1A79F8+0x88+12]=0;memory[0x1395B8+0x4E]=0;
     }
+    {   // The room's line at the top of the screen, from the title on.
+        const auto kept=metadata;const int went=travel;
+        const int frames=pal_fixture?150:180;rac2ap::Bridge b;rac2ap::Runtime g(&api,nullptr,b);
+        g.server_name="room.example:38281";g.slot_name="Tester";
+        openrac_play_status at{};at.size=sizeof at;at.level=-1;at.phase=OPENRAC_PLAY_FRONT_END;
+        const auto steps=[&](const json& s,int n){for(int i=0;i<n;++i)g.step(s,at);};
+        const json up={{"connected",true},{"synced",true}},waiting={{"connected",true},{"synced",false}};
+        const json refused={{"connected",false},{"synced",false},{"error","Connection refused: no slot"}};
+        notice_text.clear();
+        steps(json(),1);require(notice_text=="Archipelago: connecting to room.example:38281");
+        steps(json(),3*frames);require(notice_text=="Archipelago: connecting to room.example:38281"); // stays
+        steps(waiting,3);require(notice_text=="Archipelago: connecting to room.example:38281");
+        steps(up,1);require(notice_text=="Archipelago: connected as Tester");
+        steps(up,frames-1);require(!notice_text.empty());steps(up,1);require(notice_text.empty()); // three seconds
+        steps(refused,1);require(notice_text=="Archipelago: Connection refused: no slot");
+        steps(refused,3*frames);require(notice_text=="Archipelago: Connection refused: no slot");
+        travel=0;at.level=0;at.phase=OPENRAC_PLAY_PLAYING;steps(refused,1); // a campaign started all the same
+        require(travel==-1&&notice_text=="Archipelago: Connection refused: no slot");
+        at.level=-1;at.phase=OPENRAC_PLAY_FRONT_END;
+        steps(up,1);require(notice_text=="Archipelago: connected as Tester");
+        g.fault("This save belongs to a different seed");steps(up,2*frames);
+        require(notice_text=="Archipelago stopped: This save belongs to a different seed");
+        notice_text.clear();metadata=kept;travel=went;
+    }
     json identity={{"seed","seed"},{"team",0},{"slot",1}};
     json options={{"skip_wupash_nebula",1},{"nanotech_xp_multiplier",600},{"weapon_xp_multiplier",30},
                   {"extend_weapon_progression",1},{"death_link",1},
@@ -724,6 +748,17 @@ int main(int argc,char** argv){
                     if(k<7){int x=117+8*static_cast<int>(std::strlen(parts[k]));while(x<=397){lines+=' ';x+=8;}lines+='\x01';}
                 }
                 text(0x2FDA);require(text_at(text(0x2FDF))==lines);require(text_at(text(m.line)).empty());
+                // The font's narrow space makes the empty lines longer: more than four slots, all of it kept.
+                memory[0x2A2DB0+0x20*4+3]=5;
+                std::string narrow;
+                for(int k=0;k<8;++k){
+                    narrow+=parts[k];
+                    if(k<7){int x=117;for(const char* c=parts[k];*c;++c)x+=*c==' '?5:8;while(x<=397){narrow+=' ';x+=5;}narrow+='\x01';}
+                }
+                require(narrow.size()>=4*96&&narrow.size()<5*96);
+                for(int k=0;k<3;++k){text(0x2FDA);const int32_t at_race=text(0x2FDF);require(text_at(text(m.line)).empty());
+                    require(text_at(at_race)==narrow);}
+                memory[0x2A2DB0+0x20*4+3]=8;
                 // The race won, not its platinum bolt: "All Rings: X" on line 6, over the game's reward
                 // line (its bolts); the bolt got too: the game's own texts.
                 const bool had55=game.journal.checks.count(55);game.journal.checks.insert(55);
@@ -1065,9 +1100,33 @@ int main(int argc,char** argv){
         for(int k=0;k<5;++k){
             state["items"].push_back({{"item",402}});game.step(state,status);
             require(memory[0x1A7A18]==std::min(4,k+1));
+            for(int i=0;i<2000&&notice_text!=std::string("Received Armor Upgrade: ")+kArmors[k]+" Armor";++i)game.step(state,status);
             require(notice_text==std::string("Received Armor Upgrade: ")+kArmors[k]+" Armor");
         }
         state["items"]=items;metadata=kept_metadata;memory[0x1A7A18]=0;game.changed_save();game.step(state,status);
+    }
+    {   // Items received together are all named: in one line, the rest in the next.
+        const auto items=state["items"];const std::string kept_metadata=metadata;const auto kept_memory=memory;
+        const auto quiet=[&]{for(int i=0;i<4000&&!notice_text.empty();++i)game.step(state,status);require(notice_text.empty());};
+        const json rows=json::parse(kNativeData)["items"];
+        const auto name=[&](int id){for(const auto& row:rows)if(row["id"]==id)return row["name"].get<std::string>();return std::string("?");};
+        quiet();
+        state["items"].push_back({{"item",115}});state["items"].push_back({{"item",120}});game.step(state,status);
+        require(notice_text=="Received "+name(115)+", "+name(120));
+        // A lost connection's line does not lose them.
+        state["connected"]=false;state["error"]="lost";game.step(state,status);require(notice_text=="Archipelago: lost");
+        state["connected"]=true;state["error"]="";game.step(state,status);
+        for(int i=0;i<400&&notice_text.rfind("Received ",0)!=0;++i)game.step(state,status);
+        require(notice_text=="Received "+name(115)+", "+name(120));
+        quiet();
+        std::vector<int> many={301,301};for(int id=101;id<=120;++id)if(name(id)!="?")many.push_back(id);
+        for(int id:many)state["items"].push_back({{"item",id}});
+        std::string all;
+        for(int i=0;i<8000;++i){game.step(state,status);if(notice_text.empty())break;
+            require(notice_text.size()<=90);if(all.find(notice_text)==std::string::npos)all+=notice_text+", ";}
+        require(all.find(name(301)+" x2")!=std::string::npos);
+        for(int id:many)require(all.find(name(id))!=std::string::npos);
+        state["items"]=items;metadata=kept_metadata;memory=kept_memory;game.changed_save();game.step(state,status);quiet();
     }
     auto saved=metadata;
     state["items"].push_back({{"item",304}});game.step(state,status);require(bolts()==20000);
@@ -1190,8 +1249,18 @@ int main(int argc,char** argv){
         clear();game.step(state,status);require(at_x()==0.0f);
      }
      memory[done]=was;status.level=level;game.step(state,status);}
-    state["connected"]=false;game.step(state,status);require(game.active());
-    state["connected"]=true;int health=10;std::memcpy(memory.at(0x18C2EC),&health,4);
+    {   // The connection lost in play: said for three seconds, and again once it is back.
+        const int frames=pal_fixture?150:180;
+        for(int i=0;i<4000&&!notice_text.empty();++i)game.step(state,status); // the items named before it
+        state["connected"]=false;state["error"]="The connection to the server was lost; reconnecting";
+        game.step(state,status);require(game.active());
+        require(notice_text=="Archipelago: The connection to the server was lost; reconnecting");
+        for(int i=0;i<frames;++i)game.step(state,status);
+        require(notice_text.empty());
+        state["connected"]=true;state["error"]="";game.step(state,status);
+        require(notice_text.rfind("Archipelago: connected as",0)==0);
+    }
+    int health=10;std::memcpy(memory.at(0x18C2EC),&health,4);
     state["death_events"]=json::array({{{"time",123.0}}});game.step(state,status);
     require(word(0x18C2EC)==0&&game.journal.deaths.count(123.0));
     std::memcpy(memory.at(0x18C2EC),&health,4);game.step(state,status);require(word(0x18C2EC)==10);

@@ -181,6 +181,23 @@ void old_seed_and_bad_options() {
     }
 }
 
+void refusals() {
+    for (const auto& [reason, words] : {std::pair<const char*, const char*>{"InvalidSlot", "no slot named \"Tester\""},
+                                        {"InvalidPassword", "Password setting"},
+                                        {"InvalidGame", "plays another game"},
+                                        {"IncompatibleVersion", "newer ArchipelagoRAC2"},
+                                        {"SomethingNew", "SomethingNew"}}) {
+        Session s("Tester", "secret", "unit");
+        s.receive(json{{"cmd", "ConnectionRefused"}, {"errors", {reason}}});
+        check(s.refused() && s.error().find(words) != std::string::npos && s.error().find(reason) != std::string::npos,
+              "a refusal says why");
+        check(s.error().size() <= 110 && s.error().find("secret") == std::string::npos, "in a short line, without the password");
+    }
+    Session s("Tester", "", "unit");
+    s.receive(json{{"cmd", "ConnectionRefused"}});
+    check(s.refused() && s.error().find("no reason") != std::string::npos, "none given");
+}
+
 void goal_and_deathlink() {
     Session session("Tester", "", "unit");
     check(has_cmd(connect(session, json{{"death_link", 1}}), "ConnectUpdate"), "DeathLink is joined");
@@ -245,6 +262,7 @@ int main() {
     received_history();
     checks_and_reconnect();
     old_seed_and_bad_options();
+    refusals();
     goal_and_deathlink();
     websocket_codec();
     if (failures) return 1;

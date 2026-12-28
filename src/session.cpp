@@ -64,6 +64,15 @@ std::string text_of(const json& value) {
     return value.dump();
 }
 
+// The server's reason in words, short enough for the two lines at the top of the screen.
+std::string refusal(const std::string& reason, const std::string& slot) {
+    if (reason == "InvalidSlot") return "no slot named \"" + slot + "\" in this room. Check the Slot name setting (InvalidSlot)";
+    if (reason == "InvalidPassword") return "wrong room password. Check the Password setting (InvalidPassword)";
+    if (reason == "InvalidGame") return "slot \"" + slot + "\" plays another game. Check the Slot name setting (InvalidGame)";
+    if (reason == "IncompatibleVersion") return "the server needs a newer ArchipelagoRAC2 (IncompatibleVersion)";
+    return reason;
+}
+
 double now_seconds() {
     return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
 }
@@ -72,8 +81,7 @@ double now_seconds() {
 json validate_slot_data(const json& data) {
     if (!data.is_object()) fail("The room gave no slot data for this slot");
     if (data.contains("openrac"))
-        fail("This seed was made with ArchipelagoRAC2's own APWorld (rac2_openrac), which this version no longer plays: "
-             "finish it with ArchipelagoRAC2 0.7.4, or generate a new one with APRac2's rac2.apworld");
+        fail("Seed from the old rac2_openrac APWorld. Generate a new one with rac2.apworld, or play it on 0.7.4");
     json out = json::object();
     for (const Option& option : kOptions) {
         json value = data.contains(option.key) ? data[option.key] : json(option.fallback);
@@ -185,8 +193,8 @@ std::vector<json> Session::receive(const json& packet) {
     }
     if (cmd == "ConnectionRefused") {
         std::string errors;
-        for (const json& e : packet.value("errors", json::array())) errors += (errors.empty() ? "" : ", ") + text_of(e);
-        return reject("Connection refused: " + errors);
+        for (const json& e : packet.value("errors", json::array())) errors += (errors.empty() ? "" : ", ") + refusal(text_of(e), slot_);
+        return reject("Connection refused: " + (errors.empty() ? "the server gave no reason" : errors));
     }
     if (cmd == "Connected") {
         json options, identity;
