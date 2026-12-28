@@ -164,7 +164,7 @@ void Runtime::item_log(int page){
     api_->ui_set(mod_,page,&content);
 }
 #endif
-void Runtime::fault(const std::string& reason){enabled_=false;error_=true;status("ArchipelagoRAC2 stopped: "+reason);api_->play_travel(mod_,-1);}
+void Runtime::fault(const std::string& reason){enabled_=false;error_=true;fault_=reason;status("ArchipelagoRAC2 stopped: "+reason);api_->play_travel(mod_,-1);}
 uint32_t Runtime::address(const char* key)const{return data_["addresses"].at(key).get<uint32_t>();}
 uint32_t Runtime::memory_address(uint32_t primary)const{return api_->relocate_data(disc_address(api_->version?api_->version:"ntsc",primary));}
 uint8_t Runtime::read8(uint32_t addr)const{return api_->memory[memory_address(addr)];}
@@ -266,6 +266,7 @@ void Runtime::install(){
     changed_save();
 }
 void Runtime::changed_save(){
+    got_items_.clear();
     enabled_=false; error_=false; loads_=~0u; views_.clear();
     auto size=api_->save_data_get(mod_,nullptr,0);
     if(size>OPENRAC_SAVE_DATA_MAX){fault("Save metadata too large");return;}
@@ -586,7 +587,10 @@ size_t box_pad(const uint8_t* glyphs,int x){
 // (from 0), and the reward line is empty. The race won and its platinum bolt not, the reward line is the
 // game's own (its bolts), and "All Rings: X" ends the description on the line above it.
 constexpr int kRaceText[3]={0x2FDF,0x2FEB,0x2FF2};
-constexpr int kRaceSlots=4,kRaceLastLine=7;
+// Five of the port's eight slots: a space is 4 wide there, so an empty line is 71 bytes, and the longest of
+// the three races' takes 395 with this game's names (four slots' 383 cut Feltzin's off with a planet's
+// coordinates: "All Rings: X" fell out of the box again).
+constexpr int kRaceSlots=5,kRaceLastLine=7;
 // `next` after `out` (its x and line) from the box's line `target`, a line of its own.
 bool race_add(const uint8_t* glyphs,std::string& out,int& x,int& line,const std::string& next,int target){
     while(line<target){out+=std::string(box_pad(glyphs,x),' ')+'\x01';x=kBoxLeft;++line;}
@@ -605,7 +609,7 @@ bool race_lines(const uint8_t* glyphs,const std::string& text,const std::string&
         if(line>=first)return false;
         if(!reward.empty()&&!race_add(glyphs,out,x,line,reward,first))return false;
         if(!race_add(glyphs,out,x,line,rings,reward.empty()?first:line+1))return false;
-        if(line<=last)return line==last&&out.size()<96u*kRaceSlots;
+        if(line<=last)return line==last&&out.size()<96u*static_cast<size_t>(kRaceSlots);
     }
     return false;
 }
@@ -1543,13 +1547,59 @@ void Runtime::give(int id){
     }
     // 301/302/303 are derived from the durable receipt history, never from location flags.
     // OpenRAC keeps a notice up until the mod clears it: three seconds, as the item randomizer does.
-    if(api_->play_notice){std::string line="Received "+row["name"].get<std::string>();
+    if(api_->play_notice){std::string line=row["name"].get<std::string>();
         if(id==402){ // which armor it made
             static const char* const kArmors[5]={"","Tetrafiber","Duraplate","Electrosteel","Carbonox"};
             const int worn=armor_worn();if(worn>0&&worn<=4)line+=std::string(": ")+kArmors[worn]+" Armor";
         }
-        api_->play_notice(mod_,line.c_str());
-        notice_frames_=std::string(api_->version?api_->version:"ntsc")=="pal"?150:180;}
+        got_item(line);}
+}
+// A line at the top of the screen, for three seconds (connection_notice puts the one that stays back).
+void Runtime::notice(const std::string& line){
+    if(!api_->play_notice)return;
+    api_->play_notice(mod_,line.c_str());
+    notice_frames_=std::string(api_->version?api_->version:"ntsc")=="pal"?150:180;
+}
+void Runtime::got_item(const std::string& name){
+    for(auto& item:got_items_)if(item.first==name){++item.second;return;}
+    got_items_.push_back({name,1});
+}
+// "Received RYNO II, Lava Gun": the items that came together (a seed's starting ones) in one line, as many
+// as its two rows hold, the rest in the next once it is over.
+void Runtime::show_received(int phase){
+    if(error_||got_items_.empty()||notice_frames_>0||(phase!=OPENRAC_PLAY_PLAYING&&phase!=OPENRAC_PLAY_MENU))return;
+    std::string line;std::size_t n=0;
+    for(;n<got_items_.size();++n){
+        const auto& item=got_items_[n];
+        const std::string next=(n?", ":"Received ")+item.first+(item.second>1?" x"+std::to_string(item.second):"");
+        if(n&&line.size()+next.size()>90)break;
+        line+=next;
+    }
+    got_shown_.assign(got_items_.begin(),got_items_.begin()+static_cast<std::ptrdiff_t>(n));
+    got_items_.erase(got_items_.begin(),got_items_.begin()+static_cast<std::ptrdiff_t>(n));
+    notice(line);
+    notice_frames_+=notice_frames_/3*static_cast<int>(std::min<std::size_t>(n-1,3)); // a second more for each, six at most
+}
+// Each tick, the title's too. A new line shows at once. With no campaign on, one that keeps it from
+// starting (not connected yet, refused, or the mod stopped) stays until it is over.
+void Runtime::connection_notice(const json& state){
+    if(!api_->play_notice)return;
+    std::string line=connection_line_;bool ready=false;
+    if(error_)line="Archipelago stopped: "+fault_;
+    else if(state.is_object()&&state.value("connected",false)){
+        ready=state.value("synced",false);
+        if(ready)line="Archipelago: connected as "+slot_name;
+    }else{
+        const std::string why=state.is_object()&&state.value("error",json()).is_string()?state["error"].get<std::string>():"";
+        line="Archipelago: "+(why.empty()?"connecting to "+server_name:why);
+    }
+    const bool hold=!ready&&!enabled_,held=notice_held_;notice_held_=hold;
+    if(line!=connection_line_){
+        if(notice_frames_>0)got_items_.insert(got_items_.begin(),got_shown_.begin(),got_shown_.end()); // named again after it
+        got_shown_.clear();connection_line_=line;notice(line);return;
+    }
+    const bool over=notice_frames_>0&&--notice_frames_==0;
+    if(notice_frames_==0&&(over||hold!=held))api_->play_notice(mod_,hold?line.c_str():nullptr);
 }
 void Runtime::initialize(){
     std::fill(api_->memory+memory_address(address("inventory")),api_->memory+memory_address(address("inventory"))+56,0);
@@ -2157,7 +2207,7 @@ void Runtime::thief_trip(const openrac_play_status& st){
     if((st.level==8&&from==7)||(st.level==14&&from==13))api_->play_travel(mod_,24);
 }
 void Runtime::step(const json& state,const openrac_play_status& st){
-    if(notice_frames_>0&&--notice_frames_==0&&api_->play_notice)api_->play_notice(mod_,nullptr);
+    connection_notice(state);show_received(st.phase);
     // The race menu's formats (cut while a race's prize line was drawn) back, as the game has them.
     if(st.level!=race_cut_level_)for(uint32_t& cut:race_cut_)cut=0;
     prize_uncut();
@@ -2205,7 +2255,7 @@ void Runtime::step(const json& state,const openrac_play_status& st){
         if(state.at("identity")!=identity_)throw std::runtime_error("ArchipelagoRAC2 server identity changed during play");
         scouts_=state.value("scouts",json::object());
         if(st.loads!=loads_){loads_=st.loads;got_here_.clear();if(journal.visited.insert(level_).second)checkpoint();apply_options();}
-        if(st.phase==OPENRAC_PLAY_PLAYING||st.phase==OPENRAC_PLAY_MENU){receive(state);scan();progression();deaths(state,st);vendor_refresh();map_unique();
+        if(st.phase==OPENRAC_PLAY_PLAYING||st.phase==OPENRAC_PLAY_MENU){receive(state);show_received(st.phase);scan();progression();deaths(state,st);vendor_refresh();map_unique();
             // Original secondary inventory represents collected locations, never received ownership.
             for(const auto& item:item_locations_)write8(address("secondary_inventory")+item.first,journal.checks.count(item.second)?1:0);
             write8(address("clank_disabled"),0);write8(address("inventory")+4,1);
