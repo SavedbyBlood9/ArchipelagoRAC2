@@ -181,6 +181,55 @@ void old_seed_and_bad_options() {
     }
 }
 
+void item_on_the_protopet() {
+    const json data = json::parse(kNativeData);
+    std::vector<int> pool{301, 401, 401, 303, 303, 303};
+    for (const char* all : {"Get all Weapons", "Get all Gadgets"})
+        for (const json& id : data["goals"][all]) pool.push_back(id);
+    for (int id = 201; id <= 220; ++id) pool.push_back(id);
+    for (int k = 0; k < 10; ++k) pool.push_back(302);
+    for (int k = 1; k < 20; ++k) pool.push_back(301);
+    const std::vector<int> start{201, 203, 206, 115, 120};
+    const auto state = [&](int lost, const json& goals, bool solo) {
+        json s{{"solo", solo}, {"options", {{"victory_conditions", goals}}}, {"active_locations", json::array()},
+               {"scouts", json::object()}, {"items", json::array()}};
+        auto left = pool;
+        for (int id : start) {
+            left.erase(std::find(left.begin(), left.end(), id));
+            s["items"].push_back({{"item", id}, {"location", -2}});
+        }
+        if (lost != 304) left.erase(std::find(left.begin(), left.end(), lost));
+        left.push_back(304);
+        for (std::size_t k = 0; k < left.size(); ++k) {
+            s["active_locations"].push_back(10 + k);
+            s["scouts"][std::to_string(10 + k)] = {{"item", left[k]}, {"location", 10 + k}, {"player", 1}};
+        }
+        s["items"].push_back({{"item", left[0]}, {"location", 10}});  // a location's, checked: counted once
+        return s;
+    };
+    const json weapons{"Get all Weapons"}, protopet{"Defeat the Mutated Protopet", "Get all Weapons"};
+    for (int lost : {107, 13, 215, 303, 302, 301, 401})
+        check(rac2ap::protopet_item(state(lost, weapons, true)) == lost, "the item nowhere else is the Protopet's");
+    check(rac2ap::protopet_item(state(304, weapons, true)) == 0, "a filler item is not missed");
+    check(rac2ap::protopet_item(state(107, protopet, true)) == 0, "the Protopet is a goal: it holds nothing");
+    check(rac2ap::protopet_item(state(107, weapons, false)) == 0, "with other players it is not told");
+    json early = state(107, weapons, true);
+    early["scouts"].erase("12");
+    check(rac2ap::protopet_item(early) == -1, "not before every location is scouted");
+    json two = state(107, weapons, true);
+    two["scouts"]["12"]["item"] = 304;
+    check(rac2ap::protopet_item(two) == 0, "two missing: no guess");
+    json given = state(107, weapons, true);
+    given["items"].push_back({{"item", 107}, {"location", -1}});
+    check(rac2ap::protopet_item(given) == 0, "the host gave it already");
+    Session s("Tester", "", "unit");
+    connect(s, json::object(), json{{"slot_info", {{"1", {{"name", "Tester"}, {"game", "Ratchet & Clank 2"}}}}}});
+    check(s.snapshot()["solo"] == true, "one slot in the room");
+    connect(s, json::object(), json{{"slot_info", {{"1", {{"name", "Tester"}, {"game", "Ratchet & Clank 2"}}},
+                                                   {"2", {{"name", "Friend"}, {"game", "Other Game"}}}}}});
+    check(s.snapshot()["solo"] == false, "two");
+}
+
 void refusals() {
     for (const auto& [reason, words] : {std::pair<const char*, const char*>{"InvalidSlot", "no slot named \"Tester\""},
                                         {"InvalidPassword", "Password setting"},
@@ -263,6 +312,7 @@ int main() {
     checks_and_reconnect();
     old_seed_and_bad_options();
     refusals();
+    item_on_the_protopet();
     goal_and_deathlink();
     websocket_codec();
     if (failures) return 1;

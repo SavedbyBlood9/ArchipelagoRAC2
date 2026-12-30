@@ -49,6 +49,7 @@ private:
     std::map<std::string, json> scouted_;
     std::map<long long, std::string> player_names_;
     std::map<long long, std::string> slot_games_;
+    bool solo_ = false;  // the room's only slot
     std::map<std::string, std::map<long long, std::string>> item_names_;
     std::set<long long> pending_;
     bool goal_ = false;
@@ -62,4 +63,11 @@ private:
 // The seed's slot data checked and its options given their defaults: what Connected's options
 // become. Throws std::invalid_argument saying what is wrong.
 nlohmann::json validate_slot_data(const nlohmann::json& data);
+
+// What the Mutated Protopet holds, from a snapshot: an item's id, 0 for nothing known, -1 until the
+// locations are scouted. Without the Protopet among the victory conditions, APRac2 (0.6.5) lets an item
+// of the pool be placed on it, but the server has no such location and never sends it. The pool is the
+// same in every seed, so in a room of one player the item is the one that is nowhere else. With other
+// players it can be in their games, or theirs on our Protopet: not told.
+int protopet_item(const nlohmann::json& state);
 }
