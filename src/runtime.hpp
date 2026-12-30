@@ -91,6 +91,7 @@ public:
     unsigned arena_seen_=~0u; // the frame an arena's challenge menu was last on screen
     const std::vector<int>* text_giving_=nullptr;
     const char* text_of(int32_t id);
+    int32_t armor_text(int32_t id);
     int32_t text_put(const std::string& text);
     int32_t text_put_long(const std::string& text);
     std::string box_lines(const std::string& text,const std::string& next)const;
@@ -98,8 +99,11 @@ public:
     int32_t text_put_wide(const std::string& text,int slots);
     int32_t item_text_id(int item,int field)const;
     bool location_open(int location)const;
-    std::string location_reward(int location);
+    // `painted`: the item in its colour (item_color); without, as it is.
+    std::string location_reward(int location,bool painted=true);
+    char item_color(int id,int flags,bool own)const;
     int32_t got_text(int location);
+    void check(int location);
     struct Elevator{uint32_t base=0,moby=0,vars=0,count=0;int uid=-1;uint8_t state=0,a=0,b=0,nibble=0;int32_t x9c=0;
         bool same(const Elevator& o)const{return state==o.state&&x9c==o.x9c&&a==o.a&&b==o.b&&nibble==o.nibble;}};
     std::vector<uint8_t> triggers_take(uint32_t base,uint32_t count)const;
@@ -109,6 +113,7 @@ public:
     void elevator_put(const Elevator& e);
     void (*hero_)(void)=nullptr;
     void progression();
+    bool upgrade_due(int item);
     void collection_progress();
     int platinum_count();
     void serialize(unsigned out);
@@ -174,8 +179,18 @@ private:
     std::string connection_line_,fault_;bool notice_held_=false;
     void notice(const std::string& line);
     // The items received, still to be named there (each with how many), and the ones named now.
-    std::vector<std::pair<std::string,int>> got_items_,got_shown_;
-    void got_item(const std::string& name);
+    // `verb`: Received, Found or Sent. `who`: the other player, or empty. `location`: the one a found or
+    // sent item was at, which the game's own text may have named already (announced_).
+    struct Note{std::string verb,name,who;char color;int count,location;unsigned from;};
+    std::vector<Note> got_items_,got_shown_;std::set<int> announced_;
+    void got_item(const std::string& name,int id);
+    void sent_item(int location);
+    void add_note(const Note& note);
+    std::string note_line(std::size_t& taken,std::size_t most,bool painted)const;
+    // The game's own message box (its skill points'): its text and the frames it has left.
+    uint32_t message_box()const;bool message_put(const std::string& text,int frames);
+    std::string message_text_,message_now_;int message_frames_=0,message_again_=0;unsigned message_tick_=0;
+    json receiving_; // the room's row of the item being given
     void show_received(int phase);
     void protopet_gives(const json& state);bool protopet_looked_=false;
     void connection_notice(const json& state);
@@ -199,7 +214,7 @@ private:
     void (*kill_)(uint32_t,int32_t)=nullptr;
     void (*levelup_)(int32_t)=nullptr;
     int decoy_ammo_=-1;
-    bool record_due(int item,int record);int held_upgrade(); // Extended Weapon Progression's held weapon
+    bool record_due(int item,int record);int held_upgrade();bool game_upgrade(int item); // Extended Weapon Progression's held weapon
     int held_item_=-1,held_record_=-1;
     std::set<double> seen_deaths_;
     bool was_alive_=true,remote_death_=false;
@@ -226,7 +241,6 @@ private:
 #endif
     void silo_hold(const openrac_play_status& st);int silo_from_=-1,silo_ticks_[4]={};uint32_t silo_loads_=~0u;
     void give(int item);
-    void check(int location);
     void receive(const json& state);
     void scan();
     void initialize();

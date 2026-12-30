@@ -87,7 +87,22 @@ static void preview(void) {
     preview_ammo = rm_read(0x21F240 + 0x144);
 }
 
-static void draw(void) {}
+/* What the game's list draws for each row: its record's icon and colour, and the id it saw. */
+static int drawn_icon[8], drawn_color[8], drawn_id[8];
+
+static void draw(void) {
+    int i, n = rm_read(0x21F240 + 0x740);
+
+    for (i = 0; i < n && i < 8; ++i) {
+        const int id = rm_read(0x21F240 + 0x140 + i * 0x18);
+        const uint32_t record = 0x239BA0u + memory[0x139568 + id] * 0xE0u;
+        uint16_t icon;
+        memcpy(&icon, memory + record + 0x3c, 2);
+        drawn_id[i] = id;
+        drawn_icon[i] = icon;
+        drawn_color[i] = memory[record + 4];
+    }
+}
 
 static int hook(openrac_mod* m, const char* name, const char* sig, void* fn, void** original) {
     (void)m;
@@ -164,6 +179,50 @@ int main(void) {
         const int statuses = status_calls, lists = list_calls;
         rm_boundary(NULL, 0);
         assert(clears == before + 1 && status_calls == statuses && list_calls == lists);
+    }
+    /* The vendor's list: a weapon's slot shows its reward's icon, and its ammo's row, which the game draws
+     * from the same record, the weapon's own; the list and the records are as they were afterwards. */
+    {
+        static unsigned char kept[0x100000];
+        const uint32_t root = 0x21F240, table = 0x239BA0;
+        const int rows[4][2] = {{23, 0}, {23, 1}, {26, 0}, {12, 1}};
+        const int saved_item = result_item;
+        rm.enabled = 1;
+        memcpy(kept, memory + 0x139000, sizeof kept);
+        for (i = 0; i < 56; ++i) {
+            const uint16_t icon = (uint16_t)(1000 + i);
+            memory[0x139568 + i] = (unsigned char)i;
+            memcpy(memory + table + i * 0xE0 + 0x3c, &icon, 2);
+            memory[table + i * 0xE0 + 4] = 1;
+        }
+        memory[0x139568 + 23] = 0x57; /* a later version of it */
+        memory[table + 0x57 * 0xE0 + 0x3c] = 0x34;
+        memory[table + 0x57 * 0xE0 + 0x3d] = 0x12;
+        memory[table + 0x57 * 0xE0 + 4] = 2;
+        rm_write(0x1A8BB0, 5);
+        rm_write(root + 0x50, 0);
+        rm_write(root + 0x740, 4);
+        for (i = 0; i < 4; ++i) {
+            memset(memory + root + 0x140 + i * 0x18, 0, 0x18);
+            rm_write(root + 0x140 + i * 0x18, rows[i][0]);
+            rm_write(root + 0x144 + i * 0x18, rows[i][1]);
+        }
+        result_item = 10;
+        {
+            static unsigned char was[0x40000];
+            memcpy(was, memory + root, sizeof was);
+            rm_draw();
+            assert(memcmp(was, memory + root, sizeof was) == 0);
+        }
+        assert(drawn_icon[0] == (uint16_t)rm_items[10].icon && drawn_color[0] == 2 && drawn_id[0] != 23);
+        assert(drawn_icon[1] == 0x1234 && drawn_color[1] == 2 && drawn_id[1] == 23);
+        assert(drawn_icon[2] == (uint16_t)rm_items[10].icon && drawn_id[2] == 26);
+        assert(drawn_icon[3] == 1012 && drawn_id[3] == 12);
+        memcpy(memory + 0x139000, kept, sizeof kept);
+        memset(memory + table, 0, 0x100 * 0xE0);
+        rm_write(0x1A8BB0, 0);
+        rm_write(root + 0x740, 0);
+        result_item = saved_item;
     }
     /* Native Platinum Bolt rewards keep their unmodified original; other rewards override them. */
     rm.enabled = 1;

@@ -54,7 +54,7 @@ void hook_kill(uint32_t moby,int32_t type){protect([&]{current->count_kill(moby,
 void hook_vendor(int32_t hide){protect([&]{current->vendor(hide);});}
 int32_t hook_price(){int32_t result=0;protect([&]{result=current->vendor_price();});return result;}
 static void(*original_levelup)(int32_t)=nullptr;
-void hook_levelup(int32_t item){int before=0;protect([&]{before=current->check_record(item);});original_levelup(item);protect([&]{current->check_upgrade(item,before);});}
+void hook_levelup(int32_t item){int before=0;bool due=true;protect([&]{before=current->check_record(item);due=current->upgrade_due(item);});if(!due)return;original_levelup(item);protect([&]{current->check_upgrade(item,before);});}
 void pad(void*,int port,uint8_t* report,int size){if(port==0)protect([&]{current->shack_pad(report,size);current->arena_pad(report,size);});}
 int32_t hook_arena_prize(int32_t challenge){int32_t result=0;bool done=false;
     protect([&]{result=current->arena_prize(challenge);done=true;});return done?result:current->arena_prize_(challenge);}
@@ -149,7 +149,7 @@ void Runtime::item_log(int page){
         const std::string arena=log_arena(id,names[id]);
         const std::string challenge=arena.empty()?log_challenge(data_["locations"],names[id]):arena;
         places.push_back(challenge.empty()?log_place(data_["locations"],names[id]):challenge);
-        const std::string got=location_reward(id);
+        const std::string got=location_reward(id,false);
         values.push_back(got.empty()?"an item":got);
     };
     for(auto it=journal.order.rbegin();it!=journal.order.rend();++it)add(*it);
@@ -267,7 +267,7 @@ void Runtime::install(){
     changed_save();
 }
 void Runtime::changed_save(){
-    got_items_.clear();protopet_looked_=false;
+    got_items_.clear();got_shown_.clear();announced_.clear();protopet_looked_=false;
     enabled_=false; error_=false; loads_=~0u; views_.clear();
     auto size=api_->save_data_get(mod_,nullptr,0);
     if(size>OPENRAC_SAVE_DATA_MAX){fault("Save metadata too large");return;}
@@ -477,15 +477,26 @@ namespace{
 // letters: the notice without its "Thugs-4-Less " when that is too long ("Sabotage the Jamming
 // Array: ..."), else cut at a word to fit; the reward is never cut but to the bar.
 constexpr std::size_t kTextBar=48;
+// The letters of a text that take room: 8 to 15 change the colour.
+std::size_t letters(const std::string& text){
+    return static_cast<std::size_t>(std::count_if(text.begin(),text.end(),[](char c){return c<8||c>15;}));
+}
+// `name` (painted) in at most `most` letters, its colour closed.
+std::string shorten(const std::string& name,std::size_t most){
+    if(letters(name)<=most)return name;
+    std::string out;std::size_t n=0;
+    for(char c:name){if(c<8||c>15){if(n==most)break;++n;}out+=c;}
+    return out+"\x08";
+}
 std::string notice_reward(std::string notice,const std::string& name){
-    auto fits=[&]{return notice.size()+2+name.size()<=kTextBar;};
+    auto fits=[&]{return letters(notice)+2+letters(name)<=kTextBar;};
     if(!fits())for(std::size_t at;(at=notice.find("Thugs-4-Less "))!=std::string::npos;)notice.erase(at,13);
     if(!fits()){
-        const std::size_t room=name.size()+2<kTextBar?kTextBar-2-name.size():0;
+        const std::size_t room=letters(name)+2<kTextBar?kTextBar-2-letters(name):0;
         std::size_t cut=0;
         for(std::size_t k=1;k<room&&k<notice.size();++k)if(notice[k]==' ')cut=k;
         while(cut>0&&std::strchr(" ,.:;-",notice[cut-1]))--cut;
-        if(cut<8)return name.substr(0,kTextBar); // no room for a notice worth reading: the reward alone
+        if(cut<8)return shorten(name,kTextBar); // no room for a notice worth reading: the reward alone
         notice.resize(cut);
     }
     return notice+": "+name;
@@ -515,6 +526,8 @@ const int kRacePlatinumLocations[3]={51,101,151}; // each race's platinum bolt
 // with "Downloaded coordinates for:", text 0x11EF + the level on the three discs.
 const int kStoryCoordinates[3]={6,12,16};
 constexpr int kCoordinatesDownloaded=0x11EF;
+// The armors' names (Tetrafiber to Carbonox) and "You got the <armor>!" once bought, + 0 to 3.
+constexpr int kArmorNames=0xAAD,kArmorGot=0x129B;
 }
 static bool scene_on(int location,int level);
 const char* Runtime::text_of(int32_t id){
@@ -651,12 +664,11 @@ namespace {
 // and the menus make it in 64 bytes of their own. A longer one loses its player's name, then its end.
 std::string prize_line(const std::string& word,std::string name){
     const size_t most=38;
-    if(word.size()+1+name.size()>most&&!name.empty()&&name.back()==')'){
+    if(word.size()+1+letters(name)>most&&!name.empty()&&name.back()==')'){
         const size_t who=name.rfind(" (");if(who!=std::string::npos&&who>0)name.resize(who);
     }
-    std::string line=word+" "+name;
-    if(line.size()>most){line.resize(most-3);line+="...";}
-    return line;
+    const std::string line=word+" "+name;
+    return letters(line)>most?shorten(line,most-3)+"...":line;
 }
 }
 // The menu's formats (cut while its prize line is made) back, as the game has them.
@@ -724,7 +736,18 @@ bool Runtime::location_open(int location)const{
 }
 // A location's scouted item, as the game shows it: an item of this game in the game's words, another
 // player's as the room names it ("Hookshot (Friend)"); empty when it is not scouted.
-std::string Runtime::location_reward(int location){
+// Its item is in its colour, as APRac2 has them: orange for progression, blue for useful, green for the
+// rest; the player's name after it is not.
+std::string Runtime::location_reward(int location,bool painted){
+    if(painted){
+        const std::string plain=location_reward(location,false);
+        if(plain.empty())return plain;
+        const json& row=scouts_.at(std::to_string(location));
+        const bool own=row.value("player",0)==(identity_.is_object()?identity_.value("slot",0):0);
+        const std::string who=own?"":row.value("player_name",std::string());
+        const std::size_t end=who.empty()?plain.size():plain.size()-who.size()-3;
+        return item_color(row.value("item",0),row.value("flags",0),own)+plain.substr(0,end)+"\x08"+plain.substr(end);
+    }
     const auto it=scouts_.find(std::to_string(location));
     if(it==scouts_.end()||!it->is_object())return "";
     const json& row=*it;
@@ -748,10 +771,25 @@ std::string Runtime::location_reward(int location){
     const std::string who=row.value("player_name",std::string());
     return who.empty()?name:name+" ("+who+")";
 }
+// An item's colour byte, by the room's flags. The items a slot starts with come without: this game's own
+// are then what APRac2 makes of them (ItemPool.py).
+char Runtime::item_color(int id,int flags,bool own)const{
+    const auto found=items_.find(id);
+    if(!(flags&7)&&own&&found!=items_.end()){
+        static const std::set<std::string> key={"HELI_PACK","THRUSTER_PACK","LEVITATOR","SWINGSHOT","GRAVITY_BOOTS","GRIND_BOOTS",
+            "GLIDER","DYNAMO","ELECTROLYZER","THERMANATOR","TRACTOR_BEAM","QWARK_STATUETTE","INFILTRATOR","HYPNOMATIC",
+            "SPIDERBOT_GLOVE","HYPNOMATIC_PART"};
+        const std::string kind=found->second.value("kind",""),symbol=found->second.value("symbol","");
+        if(kind=="CoordData"||key.count(symbol))flags=1;
+        else if(symbol!="BOLT_PACK")flags=2;
+    }
+    return flags&1?'\x0c':flags&2?'\x09':'\x0a';
+}
 // A location's "You got" line: "You got <item>!" in the item's colour, for this game's own
 // coordinates the game's "Downloading coordinates to <planet>" (text 0x11EF + the planet), for its
 // own OmniWrench Upgrade "Your wrench has been upgraded!". 0: none.
 int32_t Runtime::got_text(int location){
+    announced_.insert(location);
     const auto it=scouts_.find(std::to_string(location));
     const int self=identity_.is_object()?identity_.value("slot",0):0;
     if(it!=scouts_.end()&&it->is_object()&&it->value("player",0)==self){
@@ -762,15 +800,35 @@ int32_t Runtime::got_text(int location){
         if(it->value("item",0)==401)return text_put("Your wrench has been upgraded!");
     }
     const std::string name=location_reward(location);
-    return name.empty()?0:text_put("You got \x0c"+name+"\x08!");
+    return name.empty()?0:text_put("You got "+name+"!");
+}
+// An armor's name in blue, the colour of a useful item: in the armor vendor's menu (mode 3), where the
+// game has it plain, and in "You got the <armor>!", where the game has it in progression's orange.
+// 0: another text.
+int32_t Runtime::armor_text(int32_t id){
+    if(id>=kArmorNames&&id<kArmorNames+4&&read32(0x1A8BB0)==5){
+        int32_t kind;std::memcpy(&kind,api_->memory+memory_address(0x21F240u)+0x50,4);
+        const char* name=kind==3?text_of(id):nullptr;
+        return name&&*name?text_put(std::string("\x09")+name+"\x08"):0;
+    }
+    if(id>=kArmorGot&&id<kArmorGot+4){
+        const char* got=text_of(id);
+        const char* open=got?std::strchr(got,'\x0c'):nullptr;
+        if(!open)return 0;
+        std::string line=got;line[static_cast<size_t>(open-got)]='\x09';
+        return text_put(line);
+    }
+    return 0;
 }
 int32_t Runtime::text(int32_t id){
+    if(!message_text_.empty()){const std::string line=std::move(message_text_);message_text_.clear();return text_put_wide(line,3);} // message_put's
     // The arena's box is made. The race menu fetches its bolts' word before it makes its line, so its
     // cut stays until the next tick.
     if(arena_cut_)prize_uncut();
     const int box=arena_box_;arena_box_=-1;arena_win_back();
     if(!enabled_||(id>=0x7F10&&id<0x7F18))return text_(id);
     if(const int32_t offer=crystal_offer(id))return offer;
+    if(const int32_t armor=armor_text(id))return armor;
     if(!show_rewards)return text_(id);
     const std::string v=api_->version?api_->version:"ntsc";
     const TextDisc* disc=nullptr;for(const auto& d:kTextDiscs)if(v==d.version)disc=&d;
@@ -791,6 +849,7 @@ int32_t Runtime::text(int32_t id){
             const char* number=line?std::strchr(line,'%'):nullptr;
             const std::string name=location_reward(won_location_);
             if(number&&!name.empty()){
+                announced_.insert(won_location_);
                 if(const int32_t at=text_put(std::string(line,static_cast<size_t>(number-line))+name+"."))return at;
             }
         }
@@ -884,7 +943,7 @@ int32_t Runtime::text(int32_t id){
                     for(const char* word:{"the \x0cHypnomatic\x08 part","\x0cHypnomatic\x08 part"}){
                         const std::size_t at=text.find(word);
                         if(at==std::string::npos)continue;
-                        if(const int32_t put=text_put(text.replace(at,std::strlen(word),"\x0c"+name+"\x08")))return put;
+                        if(const int32_t put=text_put(text.replace(at,std::strlen(word),name)))return put;
                         break;
                     }
                 }
@@ -895,10 +954,10 @@ int32_t Runtime::text(int32_t id){
                 const char* open=std::strchr(notice,'\x0c');
                 const char* close=open?std::strchr(open,'\x08'):nullptr;
                 if(close&&id==disc->hypnotist[0]){
-                    if(const int32_t at=text_put(std::string(notice,static_cast<size_t>(open-notice))+"parts for \x0c"+name+"\x08."))return at;
+                    if(const int32_t at=text_put(std::string(notice,static_cast<size_t>(open-notice))+"parts for "+name+"."))return at;
                 }
                 else if(close){
-                    if(const int32_t at=text_put(std::string(notice,static_cast<size_t>(open-notice+1))+name+close))return at;
+                    if(const int32_t at=text_put(std::string(notice,static_cast<size_t>(open-notice))+name+(close+1)))return at;
                 }
                 // Notak's worker bots sell "transmission", Smolg's seller "telescreen transmission" (the
                 // coordinates) and Aranos Prison's plumber the "Captain Qwark action figure": the
@@ -963,7 +1022,8 @@ int32_t Runtime::text(int32_t id){
                 const char* close=open?std::strchr(open,'\x08'):nullptr;
                 const std::string name=location>=0&&active_locations_.count(location)?location_reward(location):"";
                 if(close&&!name.empty()){
-                    if(const int32_t at=text_put(std::string(text,static_cast<size_t>(open-text+1))+name+close))return at;
+                    announced_.insert(location);
+                    if(const int32_t at=text_put(std::string(text,static_cast<size_t>(open-text))+name+(close+1)))return at;
                 }
                 break;
             }
@@ -994,7 +1054,7 @@ int32_t Runtime::text(int32_t id){
             if(box!=box_location_||frames_-box_seen_>2){box_location_=box;box_since_=frames_;}
             box_seen_=frames_;
             const int arena=level_==2?0:1;
-            if(const int32_t at=text_put(box_scroll(location_reward(box),disc->arena_glyphs[arena],frames_-box_since_))){
+            if(const int32_t at=text_put(location_reward(box).substr(0,1)+box_scroll(location_reward(box,false),disc->arena_glyphs[arena],frames_-box_since_)+"\x08")){
                 prize_cut(disc->arena_times[arena],disc->arena_times[arena]);arena_cut_=true;return at;
             }
         }
@@ -1079,7 +1139,7 @@ void Runtime::serialize(uint32_t out){
 void Runtime::check(int location){
     if(!active_locations_.count(location))return;
     got_here_.insert(location); // its "You got ..." names its item (got_location)
-    if(journal.check(location,active_locations_)){checkpoint();publish();status("ArchipelagoRAC2 location checked: "+std::to_string(location));}
+    if(journal.check(location,active_locations_)){checkpoint();publish();sent_item(location);status("ArchipelagoRAC2 location checked: "+std::to_string(location));}
     for(const auto& item:item_locations_)if(item.second==location)write8(address("secondary_inventory")+item.first,1);
 }
 void Runtime::item_give(int id){
@@ -1516,11 +1576,13 @@ void Runtime::collection_progress(){
     // Extended Weapon Progression: the held weapon's version due shows the game ungated (its flag 0;
     // the chained versions are flagged as challenge mode's), so the game plays its upgrade animation
     // and levels it up as the animation ends, as for a first playthrough's own; its flag back after.
+    // One weapon at a time: the game has one animation.
     uint8_t* lifted=nullptr;uint8_t kept=0;
-    const int held=held_upgrade();
-    if(held>=0){const int record=read8(address("weapon_subid_table")+held);
+    for(int item:{held_upgrade(),31,45,9}){
+        if(lifted||!game_upgrade(item))continue;
+        const int record=read8(address("weapon_subid_table")+item);
         uint8_t* flag=api_->memory+memory_address(0x239BA0u)+record*0xE0+0x04;
-        if(*flag&&record_due(held,record)){lifted=flag;kept=*flag;*flag=0;}}
+        if(*flag&&record_due(item,record)){lifted=flag;kept=*flag;*flag=0;}}
     try{progress_();}catch(...){if(lifted)*lifted=kept;throw;}
     if(lifted)*lifted=kept;
     check_nanotech(); // the boosts it counted still shown
@@ -1549,12 +1611,12 @@ void Runtime::give(int id){
     }
     // 301/302/303 are derived from the durable receipt history, never from location flags.
     // OpenRAC keeps a notice up until the mod clears it: three seconds, as the item randomizer does.
-    if(api_->play_notice){std::string line=row["name"].get<std::string>();
+    {std::string line=row["name"].get<std::string>();
         if(id==402){ // which armor it made
             static const char* const kArmors[5]={"","Tetrafiber","Duraplate","Electrosteel","Carbonox"};
             const int worn=armor_worn();if(worn>0&&worn<=4)line+=std::string(": ")+kArmors[worn]+" Armor";
         }
-        got_item(line);}
+        got_item(line,id);}
 }
 // A line at the top of the screen, for three seconds (connection_notice puts the one that stays back).
 void Runtime::notice(const std::string& line){
@@ -1562,25 +1624,116 @@ void Runtime::notice(const std::string& line){
     api_->play_notice(mod_,line.c_str());
     notice_frames_=std::string(api_->version?api_->version:"ntsc")=="pal"?150:180;
 }
-void Runtime::got_item(const std::string& name){
-    for(auto& item:got_items_)if(item.first==name){++item.second;return;}
-    got_items_.push_back({name,1});
+void Runtime::add_note(const Note& note){
+    for(auto& have:got_items_)
+        if(have.verb==note.verb&&have.name==note.name&&have.who==note.who&&have.color==note.color){++have.count;return;}
+    got_items_.push_back(note);
 }
-// "Received RYNO II, Lava Gun": the items that came together (a seed's starting ones) in one line, as many
-// as its two rows hold, the rest in the next once it is over.
-void Runtime::show_received(int phase){
-    if(error_||got_items_.empty()||notice_frames_>0||(phase!=OPENRAC_PLAY_PLAYING&&phase!=OPENRAC_PLAY_MENU))return;
-    std::string line;std::size_t n=0;
-    for(;n<got_items_.size();++n){
-        const auto& item=got_items_[n];
-        const std::string next=(n?", ":"Received ")+item.first+(item.second>1?" x"+std::to_string(item.second):"");
-        if(n&&line.size()+next.size()>90)break;
+// An item given: found by this player, or received from another or (its start's) from the room.
+void Runtime::got_item(const std::string& name,int id){
+    const bool row=receiving_.is_object();
+    const int self=identity_.is_object()?identity_.value("slot",0):0;
+    const int player=row?receiving_.value("player",0):0,location=row?receiving_.value("location",0):0;
+    const bool found=player==self&&location>0;
+    Note note{found?"Found":"Received",name,"",item_color(id,row?receiving_.value("flags",0):0,true),1,found?location:-1,frames_};
+    if(player>0&&player!=self)note.who=receiving_.value("player_name",std::string());
+    add_note(note);
+}
+// A location checked whose item is another player's. The game's text for it ("You got ...") may come some
+// ticks later, so it waits half a second for that one.
+void Runtime::sent_item(int location){
+    const auto it=scouts_.find(std::to_string(location));
+    const int self=identity_.is_object()?identity_.value("slot",0):0;
+    if(it==scouts_.end()||!it->is_object()||it->value("player",0)==self)return;
+    const std::string name=it->value("item_name",std::string("an item")),who=it->value("player_name",std::string());
+    add_note({"Sent",name,who,item_color(it->value("item",0),it->value("flags",0),false),1,location,frames_+30});
+}
+// The first notes in one line, those that say the same of the same player together ("Received RYNO II,
+// Lava Gun from Friend"): as many as `most` letters hold, one at least.
+std::string Runtime::note_line(std::size_t& taken,std::size_t most,bool painted)const{
+    const Note& first=got_items_.front();
+    const std::string end=first.who.empty()?"":(first.verb=="Sent"?" to ":" from ")+first.who;
+    std::string line=first.verb+" ";
+    for(taken=0;taken<got_items_.size();++taken){
+        const Note& note=got_items_[taken];
+        if(note.verb!=first.verb||note.who!=first.who||(taken&&note.from>frames_))break;
+        const std::string next=(taken?", ":"")+(painted?note.color+note.name+"\x08":note.name)+(note.count>1?" x"+std::to_string(note.count):"");
+        if(taken&&letters(line+next+end)>most)break;
         line+=next;
     }
-    got_shown_.assign(got_items_.begin(),got_items_.begin()+static_cast<std::ptrdiff_t>(n));
-    got_items_.erase(got_items_.begin(),got_items_.begin()+static_cast<std::ptrdiff_t>(n));
-    notice(line);
-    notice_frames_+=notice_frames_/3*static_cast<int>(std::min<std::size_t>(n-1,3)); // a second more for each, six at most
+    return line+end;
+}
+namespace{
+// A text in lines of some 35 letters, as APRac2's messages: broken at spaces with the message box's 0x01,
+// its colour begun again on the new line.
+std::string box_wrap(const std::string& text){
+    std::string out;char color=0;std::size_t column=0;
+    for(std::size_t at=0;at<text.size();){
+        std::size_t end=text.find(' ',at);if(end==std::string::npos)end=text.size();
+        const std::string word=text.substr(at,end-at);
+        if(column&&column+1+letters(word)>35){out+='\x01';if(color>8)out+=color;column=0;}
+        else if(column){out+=' ';++column;}
+        out+=word;column+=letters(word);
+        for(char c:word)if(c>=8&&c<=15)color=c;
+        at=end+1;
+    }
+    return out;
+}
+}
+// The game's message box, of g_resident_data_base (each disc's address), or 0.
+uint32_t Runtime::message_box()const{
+    const std::string v=api_->version?api_->version:"ntsc";
+    const uint32_t at=api_->relocate_data?api_->relocate_data(v=="pal"?0x1A8DACu:v=="ntsc2"?0x1A8D04u:0x1A8CFCu):0;
+    uint32_t base=0;if(at)std::memcpy(&base,api_->memory+at,4);
+    if(base<0x100000||base>0x2000000-0x40000)return 0;
+    return base+0x36F28+(v=="ntsc"?0x1D6C:0x1D8C);
+}
+// `text` in the game's own box (value_set_entry_by_index, which asks for its text by id: text() hands it
+// this one). False where this OpenRAC or disc has no such box.
+bool Runtime::message_put(const std::string& text,int frames){
+    if(!set_message_||!text_||!text_game_)return false;
+    message_text_=text;set_message_(0x1235,frames);
+    const bool shown=message_text_.empty();message_text_.clear();
+    return shown;
+}
+// The items received, found and sent, in the game's message box, those that came together (a seed's
+// starting ones) in one, the rest in the next once it is over; a message of the game's own is waited for,
+// and ours comes again when it was cut short. Without the box, the line at the top.
+void Runtime::show_received(int phase){
+    // Its time runs in play alone, a tick once. The box has a count of its own, whose pace is not the ticks'
+    // (two a tick on OpenRAC 1.42): kept from running out before that time. Gone early all the same, a level
+    // loaded or a scene played over it, or another message took the box: said again, six times at most.
+    const uint32_t box=message_box();
+    int32_t left=0;if(box)std::memcpy(&left,api_->memory+box+0x1B8,4);
+    if(!message_now_.empty()&&phase==OPENRAC_PLAY_PLAYING&&message_tick_!=frames_){
+        if(message_frames_>0)--message_frames_;
+        const char* now=box?reinterpret_cast<const char*>(api_->memory+box+0xA8):nullptr;
+        const bool ours=now&&left>0&&std::strncmp(now,message_now_.c_str(),std::min<std::size_t>(message_now_.find('\x01'),32))==0;
+        if(ours&&message_frames_>0&&left<16){left=16;std::memcpy(api_->memory+box+0x1B8,&left,4);}
+        if(box?!ours:message_frames_==0){
+            if(message_frames_>30&&message_again_<6){got_items_.insert(got_items_.begin(),got_shown_.begin(),got_shown_.end());++message_again_;}
+            else message_again_=0;
+            message_now_.clear();got_shown_.clear();message_frames_=0;
+        }
+    }
+    message_tick_=frames_;
+    got_items_.erase(std::remove_if(got_items_.begin(),got_items_.end(),[&](const Note& note){return note.location>=0&&announced_.count(note.location);}),got_items_.end());
+    if(error_||got_items_.empty()||got_items_.front().from>frames_||(phase!=OPENRAC_PLAY_PLAYING&&phase!=OPENRAC_PLAY_MENU))return;
+    const auto take=[&](std::size_t n){
+        got_shown_.assign(got_items_.begin(),got_items_.begin()+static_cast<std::ptrdiff_t>(n));
+        got_items_.erase(got_items_.begin(),got_items_.begin()+static_cast<std::ptrdiff_t>(n));
+    };
+    const int three=std::string(api_->version?api_->version:"ntsc")=="pal"?150:180;
+    const auto time=[&](std::size_t n){return three+three/3*static_cast<int>(std::min<std::size_t>(n-1,3));}; // a second more for each, six at most
+    std::size_t n=0;
+    if(set_message_&&text_&&text_game_){
+        if(phase!=OPENRAC_PLAY_PLAYING||left>0||!message_now_.empty())return;
+        const std::string line=box_wrap(note_line(n,120,true));
+        if(message_put(line,time(n))){take(n);message_now_=line;message_frames_=time(n);return;}
+    }
+    if(!api_->play_notice||notice_frames_>0)return;
+    const std::string line=note_line(n,90,false);
+    take(n);notice(line);notice_frames_=time(n);
 }
 // Each tick, the title's too. A new line shows at once. With no campaign on, one that keeps it from
 // starting (not connected yet, refused, or the mod stopped) stays until it is over.
@@ -1597,8 +1750,9 @@ void Runtime::connection_notice(const json& state){
     }
     const bool hold=!ready&&!enabled_,held=notice_held_;notice_held_=hold;
     if(line!=connection_line_){
-        if(notice_frames_>0)got_items_.insert(got_items_.begin(),got_shown_.begin(),got_shown_.end()); // named again after it
-        got_shown_.clear();connection_line_=line;notice(line);return;
+        if(notice_frames_>0&&message_now_.empty())got_items_.insert(got_items_.begin(),got_shown_.begin(),got_shown_.end()); // named again after it
+        if(message_now_.empty())got_shown_.clear();
+        connection_line_=line;notice(line);return;
     }
     const bool over=notice_frames_>0&&--notice_frames_==0;
     if(notice_frames_==0&&(over||hold!=held))api_->play_notice(mod_,hold?line.c_str():nullptr);
@@ -1899,7 +2053,7 @@ void Runtime::progression(){
     if(held>=0&&held==held_item_&&held_record!=held_record_&&set_message_&&held_record>=0x72&&held_record<=0x76)
         set_message_(0x268C+held_record,-1);
     held_item_=held;held_record_=held_record;
-    for(int item:weapons)if(item<56&&item!=held&&read8(address("inventory")+item))for(int step=0;step<4;++step){
+    for(int item:weapons)if(item<56&&!game_upgrade(item)&&read8(address("inventory")+item))for(int step=0;step<4;++step){
         int record=read8(address("weapon_subid_table")+item);
         if(!record_due(item,record))break;
         levelup_(item);if(read8(address("weapon_subid_table")+item)==record)break;
@@ -1920,13 +2074,25 @@ bool Runtime::record_due(int item,int record){
 // levels up as it ends); a version flagged 3 the game never levels, and a goal past 16 bits (the game
 // reads a word, the tables put its low half) the mod's. Else -1.
 int Runtime::held_upgrade(){
-    if(!options_.value("extend_weapon_progression",0)||!levelup_||!progress_)return -1;
-    const int item=read32(address("equipped_weapon"));
-    if(item<=0||item>=56||!read8(address("inventory")+item))return -1;
-    const int record=read8(address("weapon_subid_table")+item);if(record<=0)return -1;
+    const int item=options_.value("extend_weapon_progression",0)?read32(address("equipped_weapon")):-1;
+    return game_upgrade(item)?item:-1;
+}
+// The Synthenoid (31), the Shield Charger (45) and the Clank Zapper (9) play it held or not: levelled up
+// by the mod too, they went two versions at once, past their orange one.
+bool Runtime::game_upgrade(int item){
+    if(!options_.value("extend_weapon_progression",0)||!levelup_||!progress_)return false;
+    if(item<=0||item>=56||!read8(address("inventory")+item))return false;
+    if(item!=31&&item!=45&&item!=9&&item!=read32(address("equipped_weapon")))return false;
+    const int record=read8(address("weapon_subid_table")+item);if(record<=0)return false;
     const uint8_t* at=api_->memory+memory_address(0x239BA0u)+record*0xE0;
     int32_t goal;std::memcpy(&goal,at+0x6C,4);
-    return at[0x04]!=3&&(goal>>16)==0?item:-1;
+    return at[0x04]!=3&&(goal>>16)==0;
+}
+// Whether the game may level a weapon up now. Its animation levels it up as it ends, some seconds after
+// it was due: one levelled up meanwhile (put away, so by the mod) is not again.
+bool Runtime::upgrade_due(int item){
+    if(!enabled_||!options_.value("extend_weapon_progression",0)||item<=0||item>=56)return true;
+    return record_due(item,read8(address("weapon_subid_table")+item));
 }
 void Runtime::deaths(const json& state,const openrac_play_status& st){
     if(!options_.value("death_link",0))return;
@@ -1940,7 +2106,7 @@ void Runtime::deaths(const json& state,const openrac_play_status& st){
 }
 void Runtime::receive(const json& state){
     std::vector<int> items;for(auto& row:state.at("items"))items.push_back(row.at("item"));
-    journal.receive(items,[&](int id){give(id);},[&](const std::string&){checkpoint();});
+    journal.receive(items,[&](int id){receiving_=state.at("items").at(journal.cursor);give(id);receiving_=json();},[&](const std::string&){checkpoint();});
 }
 // The item the seed has on the Mutated Protopet, which the server never sends (protopet_item), once he is
 // beaten: in this visit, or before in this save. Kept in the save, so it is given once.

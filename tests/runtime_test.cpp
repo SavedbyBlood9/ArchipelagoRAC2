@@ -70,7 +70,8 @@ void original_colors(int32_t,uint32_t first,uint32_t second,uint32_t){
 }
 static int message_item=-1,message_text=-1;
 void game_message(int32_t item){message_item=item;}
-void game_set_message(int32_t text,int32_t){message_text=text;}
+static bool box_on=false;static int box_left=0;static std::string box_text;static uint32_t box_at=0;
+void game_set_message(int32_t text,int32_t frames);
 static std::string disc_version="ntsc";
 // The game's texts (Text_ById): a weapon record's name 0x1000 + its item ("Item<n>"), a seller's
 // prompt, the spaceship menus' reward line; the port's eight slots for a mod's texts.
@@ -97,6 +98,8 @@ int32_t original_text(int32_t id){
     else if(id==0x27CF||id==0x1321)std::snprintf(text,sizeof text,"\x12 Buy transmission for %%d bolts."); // Notak's worker bots
     else if(id==0x27CE||id==0x1320)std::snprintf(text,sizeof text,"You need %%d bolts for the transmission.");
     else if(id==0x129F)std::snprintf(text,sizeof text,"You got the \x0cItem5\x08!"); // the Mothership beaten
+    else if(id>=0xAAD&&id<=0xAB0)std::snprintf(text,sizeof text,"Armor%d",id-0xAAC); // the armors' names
+    else if(id>=0x129B&&id<=0x129E)std::snprintf(text,sizeof text,"You got the \x0c" "Armor%d\x08!",id-0x129A); // one bought
     else if(id==0x124B)std::snprintf(text,sizeof text,"You got a \x0cPlatinum Bolt\x08!");
     else if(id==0x27D6||id==0x1328)std::snprintf(text,sizeof text,"\x12 Buy Captain Qwark action figure for %%d bolts."); // the plumber
     else if(id==0x27D5||id==0x1327)std::snprintf(text,sizeof text,"You need %%d bolts for \x01 the Captain Qwark action figure.");
@@ -245,6 +248,13 @@ std::string log_row(const std::string& place){
 #endif
 std::string notice_text; // what play_notice shows now
 int show_notice(openrac_mod*,const char* text){notice_text=text?text:"";return 0;}
+// The game's message box: it asks for its text by id, keeps it with each 0x01 a 0, and how long it stays.
+void game_set_message(int32_t text,int32_t frames){
+    message_text=text;if(!box_on)return;
+    box_text=reinterpret_cast<const char*>(memory.data()+((int32_t(*)(int32_t))hooks.at("Text_ById"))(text));
+    box_left=frames;std::string kept=box_text.substr(0,254);for(char& c:kept)if(c==1)c=0;
+    std::memcpy(memory.data()+box_at+0xA8,kept.c_str(),kept.size()+1);std::memcpy(memory.data()+box_at+0x1B8,&frames,4);
+}
 int main(int argc,char** argv){
     pal_fixture=argc>1&&std::string(argv[1])=="--pal";
     ntsc2_fixture=argc>1&&std::string(argv[1])=="--ntsc2";
@@ -690,8 +700,17 @@ int main(int argc,char** argv){
         auto text=(int32_t(*)(int32_t))hooks.at("Text_ById");
         // A giver's sale (Barlow's inventor): its prompt names the location's item.
         game.giver(prompt_giver,0,{39});
-        require(prompt_seen=="Buy the Hookshot (Friend) for %d bolts?");
+        require(prompt_seen=="Buy the \x0aHookshot\x08 (Friend) for %d bolts?");
         require(text_at(text(kPrompt))=="Buy the Item39 for %d bolts?"); // outside its update, the game's
+        // An armor's name, blue in the armor vendor's menu and in its "You got", not in the weapon vendor's.
+        {int32_t screen,kind;std::memcpy(&screen,memory.at(0x1A8BB0),4);std::memcpy(&kind,memory.at(0x21F240+0x50),4);
+         const auto menu=[&](int32_t s,int32_t k){std::memcpy(memory.at(0x1A8BB0),&s,4);std::memcpy(memory.at(0x21F240+0x50),&k,4);};
+         for(int k=1;k<=4;++k){const std::string name="Armor"+std::to_string(k);
+          menu(5,3);require(text_at(text(0xAAC+k))=="\x09"+name+"\x08");
+          menu(5,0);require(text_at(text(0xAAC+k))==name);
+          menu(0,3);require(text_at(text(0xAAC+k))==name);
+          require(text_at(text(0x129A+k))=="You got the \x09"+name+"\x08!");}
+         menu(5,3);require(text_at(text(0xAAC))=="TAAC"&&text_at(text(0xAB1))=="TAB1");menu(screen,kind);}
         // The vendor's row under the cursor, the Pulse Rifle's slot not bought: the location's item.
         int32_t kept_planets[25];std::memcpy(kept_planets,memory.at(0x139948),sizeof kept_planets);
         {   // A ship's map listing a planet twice (Notak) lists it once, in its order.
@@ -706,7 +725,7 @@ int main(int argc,char** argv){
         std::memcpy(memory.at(0x1A8BB0),&five,4);std::memcpy(&count,memory.at(0x21F240+0x740),4);
         for(int32_t k=0;k<count;++k){int32_t row[2];std::memcpy(row,memory.at(0x21F240+0x140+k*24),8);if(row[0]==26&&row[1]==0)at=k;}
         require(at>=0);std::memcpy(memory.at(0x21F240+0x80),&at,4);
-        require(text_at(text(0x1000+26))=="Hookshot (Friend)");
+        require(text_at(text(0x1000+26))=="\x0aHookshot\x08 (Friend)");
         std::memcpy(memory.at(0x1A8BB0),&zero,4);
         require(text_at(text(0x1000+26))=="Item26"); // off the vendor's screen, the game's
         // A Feltzin challenge's reward line, after its title: this game's Heli-Pack, in the game's words.
@@ -715,14 +734,14 @@ int main(int argc,char** argv){
         static const struct{const char* v;int title,first,line;}menu[]={{"ntsc",0x2FD7,0x2FD8,0x2FE0},
             {"pal",0xEFB,0xEFC,0xF04},{"ntsc2",0x2E6D,0x2E6E,0x2E76}};
         for(const auto& m:menu)if(disc_version==m.v){
-            text(m.title);require(text_at(text(m.line))=="Reward: Item2");
+            text(m.title);require(text_at(text(m.line))=="Reward: \x0cItem2\x08");
             text(m.first);require(text_at(text(m.line))=="Reward: %d bolts");}
         // Its first challenge (the story's, location 50): no reward line before its first win, so its
         // description ends with the reward, in two slots for its length; the next texts leave it be.
         static const struct{const char* v;int story,title,line;}story[]={{"ntsc",0x2FDB,0x2FD7,0x2FE0},
             {"pal",0xEFF,0xEFB,0xF04},{"ntsc2",0x2E71,0x2E6D,0x2E76}};
         for(const auto& m:story)if(disc_version==m.v){
-            char want[256];std::snprintf(want,sizeof want,"Story%0*d Reward: Item2",110,0);
+            char want[256];std::snprintf(want,sizeof want,"Story%0*d Reward: \x0cItem2\x08",110,0);
             const int32_t at=text(m.story);require(text_at(at)==want);
             text(m.title);text(m.line);require(text_at(at)==want);
             // With the level's glyph table (NTSC: Feltzin's at 0x2A2DB0, each glyph's 4th byte its
@@ -731,7 +750,7 @@ int main(int argc,char** argv){
             // spaces, then 0x01. A glyph 10 wide, a digit 0: the description ends at x 167, 24 spaces.
             if(disc_version==std::string("ntsc")){
                 for(int c=0;c<256;++c)memory[0x2A2DB0+c*4+3]=static_cast<uint8_t>(c>='0'&&c<='9'?0:10);
-                char padded[256];std::snprintf(padded,sizeof padded,"Story%0*d%24s\x01Reward: Item2",110,0,"");
+                char padded[256];std::snprintf(padded,sizeof padded,"Story%0*d%24s\x01Reward: \x0cItem2\x08",110,0,"");
                 require(text_at(text(m.story))==padded);
                 // The race: its reward line is drawn as the box's 7th line, at its bottom, and "All
                 // Rings: X" fell out of the box. Its location (55) and its platinum bolt's (51) not
@@ -741,11 +760,11 @@ int main(int argc,char** argv){
                 state["scouts"]["55"]={{"item",77},{"location",55},{"player",2},{"item_name","Hookshot"},{"player_name","Friend"}};
                 state["scouts"]["51"]={{"item",78},{"location",51},{"player",2},{"item_name","Glider"},{"player_name","Friend"}};
                 game.step(state,status);
-                const char* parts[8]={"Race","","","","","","Reward: Hookshot (Friend)","All Rings: Glider (Friend)"};
+                const char* parts[8]={"Race","","","","","","Reward: \x0aHookshot\x08 (Friend)","All Rings: \x0aGlider\x08 (Friend)"};
                 std::string lines;
                 for(int k=0;k<8;++k){
                     lines+=parts[k];
-                    if(k<7){int x=117+8*static_cast<int>(std::strlen(parts[k]));while(x<=397){lines+=' ';x+=8;}lines+='\x01';}
+                    if(k<7){int x=117;for(const char* c=parts[k];*c;++c)x+=*c>=8&&*c<16?0:8;while(x<=397){lines+=' ';x+=8;}lines+='\x01';}
                 }
                 text(0x2FDA);require(text_at(text(0x2FDF))==lines);require(text_at(text(m.line)).empty());
                 // The font's narrow space makes the empty lines longer: more than four slots, all of it kept.
@@ -753,7 +772,7 @@ int main(int argc,char** argv){
                 std::string narrow;
                 for(int k=0;k<8;++k){
                     narrow+=parts[k];
-                    if(k<7){int x=117;for(const char* c=parts[k];*c;++c)x+=*c==' '?5:8;while(x<=397){narrow+=' ';x+=5;}narrow+='\x01';}
+                    if(k<7){int x=117;for(const char* c=parts[k];*c;++c)x+=*c>=8&&*c<16?0:*c==' '?5:8;while(x<=397){narrow+=' ';x+=5;}narrow+='\x01';}
                 }
                 require(narrow.size()>=4*96&&narrow.size()<5*96);
                 for(int k=0;k<3;++k){text(0x2FDA);const int32_t at_race=text(0x2FDF);require(text_at(text(m.line)).empty());
@@ -762,7 +781,7 @@ int main(int argc,char** argv){
                 // The race won, not its platinum bolt: "All Rings: X" on line 6, over the game's reward
                 // line (its bolts); the bolt got too: the game's own texts.
                 const bool had55=game.journal.checks.count(55);game.journal.checks.insert(55);
-                std::string won=lines.substr(0,lines.find("Reward: "))+"All Rings: Glider (Friend)";
+                std::string won=lines.substr(0,lines.find("Reward: "))+"All Rings: \x0aGlider\x08 (Friend)";
                 text(0x2FDA);require(text_at(text(0x2FDF))==won);
                 require(text_at(text(m.line))==text_at(original_text(m.line)));
                 game.journal.checks.insert(51);text(0x2FDA);require(text_at(text(0x2FDF))=="Race");
@@ -809,32 +828,32 @@ int main(int argc,char** argv){
             {"ntsc2",0x1318,0x133F,0x1302,0x2E13,0x1B08B4,0x1324,0x1321}};
         auto hex=[](int id){char b[16];std::snprintf(b,sizeof b,"T%X",static_cast<unsigned>(id));return std::string(b);};
         for(const auto& d:ids)if(disc_version==d.v){
-            status.level=9;game.step(state,status);require(text_at(text(d.dobbo))==hex(d.dobbo)+": Item2");
-            require(text_at(text(d.terminal))==hex(d.terminal)+": Hookshot (Friend)"); // the Facility Terminal
+            status.level=9;game.step(state,status);require(text_at(text(d.dobbo))==hex(d.dobbo)+": \x0cItem2\x08");
+            require(text_at(text(d.terminal))==hex(d.terminal)+": \x0aHookshot\x08 (Friend)"); // the Facility Terminal
             // Notak's worker bots: the location's item in place of their "transmission".
-            status.level=6;game.step(state,status);require(text_at(text(d.bots))=="\x12 Buy Item2 for %d bolts.");
-            require(text_at(text(d.bots-1))=="You need %d bolts for Item2.");
+            status.level=6;game.step(state,status);require(text_at(text(d.bots))=="\x12 Buy \x0cItem2\x08 for %d bolts.");
+            require(text_at(text(d.bots-1))=="You need %d bolts for \x0cItem2\x08.");
             // Smolg's telescreen transmission seller: the location's item in its place; elsewhere, the game's.
             const int telescreen=d.bots==0x27CF?0x27D8:0x132A;
-            status.level=17;game.step(state,status);require(text_at(text(telescreen))=="\x12 Buy Hookshot (Friend) for %d bolts");
-            require(text_at(text(telescreen-1))=="You need %d bolts for Hookshot (Friend)");
+            status.level=17;game.step(state,status);require(text_at(text(telescreen))=="\x12 Buy \x0aHookshot\x08 (Friend) for %d bolts");
+            require(text_at(text(telescreen-1))=="You need %d bolts for \x0aHookshot\x08 (Friend)");
             status.level=6;game.step(state,status);require(text_at(text(telescreen))=="\x12 Buy telescreen transmission for %d bolts");
             // Grelbin's Mystic: the location's item for his moonstones, in colour; elsewhere, the game's.
             const int mystic=d.bots==0x27CF?0x27DE:0x1330;
-            status.level=19;game.step(state,status);require(text_at(text(mystic))=="You need 16 \x0cMoonstones\x08 for \x0cHookshot (Friend)\x08.");
-            require(text_at(text(mystic+1))=="\x12 Trade 16 \x0cMoonstones\x08 for \x0cHookshot (Friend)\x08.");
+            status.level=19;game.step(state,status);require(text_at(text(mystic))=="You need 16 \x0cMoonstones\x08 for \x0aHookshot\x08 (Friend).");
+            require(text_at(text(mystic+1))=="\x12 Trade 16 \x0cMoonstones\x08 for \x0aHookshot\x08 (Friend).");
             status.level=6;game.step(state,status);require(text_at(text(mystic))=="You need 16 \x0cMoonstones\x08 for the \x0cHypnomatic\x08 part.");
             // The bar is one line of some 54 letters: a notice too long with the item after it loses its
             // "Thugs-4-Less ", or is cut at a word; the item is whole.
-            status.level=18;game.step(state,status);require(text_at(text(d.damosel))=="Defeat the Thug Mothership: Hookshot (Friend)");
-            status.level=2;game.step(state,status);require(text_at(text(d.portal))=="Sabotage the Jamming Array: Hookshot (Friend)");
+            status.level=18;game.step(state,status);require(text_at(text(d.damosel))=="Defeat the Thug Mothership: \x0aHookshot\x08 (Friend)");
+            status.level=2;game.step(state,status);require(text_at(text(d.portal))=="Sabotage the Jamming Array: \x0aHookshot\x08 (Friend)");
             status.level=24;game.step(state,status);require(text_at(text(d.portal))=="Sabotage the Thugs-4-Less Jamming Array"); // elsewhere, the game's
             // The OmniWrench upgrade's message at Tabora's seller, its location checked: its item.
             state["scouts"]["86"]={{"item",77},{"location",86},{"player",2},{"item_name","Hookshot"},{"player_name","Friend"}};
             game.step(state,status);const bool had86=game.journal.checks.count(86)>0;game.journal.checks.insert(86);
             status.level=8;game.step(state,status);
-            require(text_at(text(0x3100))=="Hookshot (Friend)");
-            require(text_at(text(0x3101))=="You got \x0cHookshot (Friend)\x08!"&&text_at(text(0x3102))=="You got \x0cHookshot (Friend)\x08!");
+            require(text_at(text(0x3100))=="\x0aHookshot\x08 (Friend)");
+            require(text_at(text(0x3101))=="You got \x0aHookshot\x08 (Friend)!"&&text_at(text(0x3102))=="You got \x0aHookshot\x08 (Friend)!");
             state["scouts"]["86"]={{"item",401},{"location",86},{"player",1}};game.step(state,status); // the player's own upgrade
             require(text_at(text(0x3100))=="Wrench Upgrade"&&text_at(text(0x3101))=="Your wrench has been upgraded!");
             status.level=24;game.step(state,status);require(text_at(text(0x3100))=="Wrench Upgrade"); // elsewhere, the game's
@@ -844,28 +863,28 @@ int main(int argc,char** argv){
                 {"ntsc",0x27BC,0x27DA,0x27D6,0x27D4,0x2F3F},{"pal",0x130E,0x132C,0x1328,0x1326,0xE64},
                 {"ntsc2",0x130E,0x132C,0x1328,0x1326,0x2DD5}};
             for(const auto& n:npc)if(disc_version==n.v){
-                const std::string friend_item=": Hookshot (Friend)";
+                const std::string friend_item=": \x0aHookshot\x08 (Friend)";
                 status.level=11;game.step(state,status);require(text_at(text(n.shady))==hex(n.shady)+friend_item);
                 status.level=18;game.step(state,status);require(text_at(text(n.hypnotist))==hex(n.hypnotist)+friend_item);
                 // Aranos Prison's plumber: the location's item in place of his "Captain Qwark action figure".
-                status.level=14;game.step(state,status);require(text_at(text(n.plumber))=="\x12 Buy Hookshot (Friend) for %d bolts.");
-                require(text_at(text(n.plumber-1))=="You need %d bolts for Hookshot (Friend).");
+                status.level=14;game.step(state,status);require(text_at(text(n.plumber))=="\x12 Buy \x0aHookshot\x08 (Friend) for %d bolts.");
+                require(text_at(text(n.plumber-1))=="You need %d bolts for \x0aHookshot\x08 (Friend).");
                 status.level=12;game.step(state,status);require(text_at(text(n.trader))==hex(n.trader)+friend_item);
                 // A prompt naming its item in colour names the location's item there; the Hypnotist's
                 // count of parts says what the parts are for.
                 const int buy=disc_version=="ntsc"?0x27BB:0x130D,parts=disc_version=="ntsc"?0x27D9:0x132B;
-                status.level=11;game.step(state,status);require(text_at(text(buy))=="\x12 Buy \x0cHookshot (Friend)\x08 for %d bolts");
-                status.level=18;game.step(state,status);require(text_at(text(parts))=="You need %d more parts for \x0cHookshot (Friend)\x08.");
+                status.level=11;game.step(state,status);require(text_at(text(buy))=="\x12 Buy \x0aHookshot\x08 (Friend) for %d bolts");
+                status.level=18;game.step(state,status);require(text_at(text(parts))=="You need %d more parts for \x0aHookshot\x08 (Friend).");
                 // Maktar's arena menu on screen: the Electrolyzer challenge's title names its location's item.
                 status.level=2;game.step(state,status);require(text_at(text(0x3000))=="Win the Item38");
-                text(n.footer);require(text_at(text(0x3000))=="Win the Hookshot (Friend)");
+                text(n.footer);require(text_at(text(0x3000))=="Win the \x0aHookshot\x08 (Friend)");
                 // The arenas' "You have earned" screens: the location's item in the colour's place, the
                 // location checked by then too; one not active (Joba's Gravity Boots here), the game's.
                 const int won_electrolyzer=disc_version=="ntsc"?0x2F46:disc_version=="pal"?0xE6B:0x2DDC;
                 const int won_boots=disc_version=="ntsc"?0x2F96:disc_version=="pal"?0xEBB:0x2E2C;
-                require(text_at(text(won_electrolyzer))=="You have earned the \x0cHookshot (Friend)\x08");
+                require(text_at(text(won_electrolyzer))=="You have earned the \x0aHookshot\x08 (Friend)");
                 const bool had20=game.journal.checks.count(20)!=0;game.journal.checks.insert(20);
-                require(text_at(text(won_electrolyzer))=="You have earned the \x0cHookshot (Friend)\x08");
+                require(text_at(text(won_electrolyzer))=="You have earned the \x0aHookshot\x08 (Friend)");
                 if(!had20)game.journal.checks.erase(20);
                 status.level=11;game.step(state,status);
                 require(text_at(text(won_electrolyzer))=="You have earned the \x0cItem38\x08"); // Maktar's, on Joba
@@ -874,9 +893,9 @@ int main(int argc,char** argv){
                 // or of this level's location not checked yet (a pickup asks its text before the give).
                 {int32_t name=0x1000+5;memory[0x139568+5]=5;std::memcpy(memory.at(0x239BA0+5*0xE0+8),&name,4);}
                 status.level=17;game.step(state,status);require(text_at(text(0x129F))=="You got the \x0cItem5\x08!"); // another level's
-                status.level=18;game.step(state,status);require(text_at(text(0x129F))=="You got \x0cHookshot (Friend)\x08!"); // before the give
+                status.level=18;game.step(state,status);require(text_at(text(0x129F))=="You got \x0aHookshot\x08 (Friend)!"); // before the give
                 ((void(*)(int32_t))hooks.at("Item_Give"))(5);
-                require(text_at(text(0x129F))=="You got \x0cHookshot (Friend)\x08!");
+                require(text_at(text(0x129F))=="You got \x0aHookshot\x08 (Friend)!");
                 {   // The location's item this player's OmniWrench Upgrade: the game's words for it.
                     const json kept=state["scouts"]["182"];
                     state["scouts"]["182"]={{"item",401},{"location",182},{"player",1}};game.step(state,status);
@@ -901,7 +920,7 @@ int main(int argc,char** argv){
                         std::memcpy(memory.at(moby+0xAA),&bolt,2);std::memcpy(memory.at(moby+0x10),k?close_by:away,12);
                         memory[moby+0x20]=1;put(moby+0x68,vars+k*0x10);put(vars+k*0x10,k?1:2);}
                     hero_at[0]=100;hero_at[1]=200;hero_at[2]=50;
-                    require(text_at(text(0x124B))=="You got \x0cHookshot (Friend)\x08!");
+                    require(text_at(text(0x124B))=="You got \x0aHookshot\x08 (Friend)!");
                     hero_at[1]=100;require(text_at(text(0x124B))=="You got a \x0cPlatinum Bolt\x08!");
                     // The bolt whose location's item is no Platinum Bolt of this game is checked with no
                     // pickup scene (+0xC of its vars set); the other (location 13, this game's Platinum
@@ -938,14 +957,14 @@ int main(int argc,char** argv){
             std::memcpy(bolts,"%s %d %s",9);
             status.level=11;game.step(state,status);int32_t first=0,second=1;
             std::memcpy(memory.data()+d.index,&second,4);std::memcpy(memory.data()+joba_index,&first,4);
-            require(text_at(text(d.race))==hex(d.race)+" Hookshot (Friend)"&&std::strcmp(unknown,"%s")==0);
+            require(text_at(text(d.race))==hex(d.race)+" \x0aHookshot\x08 (Friend)"&&std::strcmp(unknown,"%s")==0);
             game.step(state,status);require(std::strcmp(unknown,"%s ?")==0);
             std::memcpy(memory.data()+joba_index,&second,4);require(text_at(text(d.race))==hex(d.race)&&std::strcmp(unknown,"%s ?")==0);
             // Joba's second race (extra_hoverbike_race_locations, location 261): its item, the bolts it
             // pays cut while the line is drawn and back the next tick; checked, the game's own line.
             state["scouts"]["261"]={{"item",77},{"location",261},{"player",2},{"item_name","Hookshot"},{"player_name","Friend"}};
             game.step(state,status);
-            require(text_at(text(d.race))==hex(d.race)+" Hookshot (Friend)"&&std::strcmp(bolts,"%s")==0);
+            require(text_at(text(d.race))==hex(d.race)+" \x0aHookshot\x08 (Friend)"&&std::strcmp(bolts,"%s")==0);
             text(1);require(std::strcmp(bolts,"%s")==0); // the bolts' word, before the menu makes the line
             game.step(state,status);require(std::strcmp(bolts,"%s %d %s")==0&&std::strcmp(unknown,"%s ?")==0);
             game.journal.checks.insert(261);require(text_at(text(d.race))==hex(d.race));
@@ -965,7 +984,7 @@ int main(int argc,char** argv){
                  require(word==hex(prize_word)&&arena_prize(challenge)==10*(1000+challenge));};
              const auto box=[&]{return text_at(text(times_word));};
              ask(2);require(won==1&&std::strcmp(times,"%s %d")==0);
-             require(box()=="Bow (Friend)"&&won==0&&std::strcmp(times,"%s")==0);
+             require(box()=="\x0a" "Bow (Friend)\x08"&&won==0&&std::strcmp(times,"%s")==0);
              text(1);require(std::strcmp(times,"%s %d")==0);
              memory[0x1A7A0A]=1;require(arena_prize(2)==1002);memory[0x1A7A0A]=0; // challenge mode: the game's own ten times
              require(arena_prize(2)==10020&&won==0); // asked at a win: the count is the game's
@@ -975,7 +994,8 @@ int main(int argc,char** argv){
              // Too long for the box: it waits, scrolls to its end, waits and begins again.
              state["scouts"]["212"]["item_name"]="Progressive Master Sword";
              const std::string full="Progressive Master Sword (Friend)";
-             const auto after=[&](int ticks){std::string seen;for(int i=0;i<ticks;++i){game.step(state,status);ask(2);seen=box();}return seen;};
+             const auto after=[&](int ticks){std::string seen;for(int i=0;i<ticks;++i){game.step(state,status);ask(2);seen=box();}
+                 require(seen.front()=='\x0a'&&seen.back()=='\x08');return seen.substr(1,seen.size()-2);};
              for(int i=0;i<4;++i)game.step(state,status); // away from the menu
              require(after(1)==full.substr(0,16)&&after(74)==full.substr(0,16)&&after(1)==full.substr(1,16));
              require(after(10)==full.substr(2,16)&&after(160)==full.substr(full.size()-16)&&after(75)==full.substr(0,16));
@@ -993,7 +1013,7 @@ int main(int argc,char** argv){
             state["scouts"]["11"]={{"item",77},{"location",11},{"player",2},{"item_name","Hookshot"},{"player_name","Friend"}};
             status.level=1;game.step(state,status);
             require(text_at(text(0x11EF+2))=="T11F1"); // not got yet
-            unlock(2);require(text_at(text(0x11EF+2))=="You got \x0cHookshot (Friend)\x08!");
+            unlock(2);require(text_at(text(0x11EF+2))=="You got \x0aHookshot\x08 (Friend)!");
             status.level=24;game.step(state,status);require(text_at(text(0x11EF+2))=="T11F1"); // elsewhere
             state["scouts"]["61"]={{"item",201},{"location",61},{"player",1}};
             status.level=6;game.step(state,status);unlock(7);
@@ -1058,6 +1078,19 @@ int main(int argc,char** argv){
             memory[0x139568+12]=0x72;memory[0x239BA0+0x72*0xE0+0x4A]=0;game.progression();
             message_text=-1;memory[0x139568+12]=0x73;game.progression();require(message_text==0x268C+0x73);
             std::memcpy(memory.at(0x1A7398),&none,4);flag_watched=0;}
+        {   // ...the Synthenoid's the game's though not held (its animation plays all the same): not the mod's
+            // too, which went past its orange version; and one levelled up meanwhile is not again.
+            auto progress=(void(*)())hooks.at("Hero_UpdateCollectionProgress");auto level_up=(void(*)(int32_t))hooks.at("Weapon_LevelUp");
+            const uint32_t rec=0x239BA0+31*0xE0;const auto kept=memory;
+            memory[0x1A7AF8+31]=1;memory[0x139568+31]=31;int32_t g=1200,xp31=1200*32;
+            std::memcpy(memory.at(rec+0x6C),&g,4);memory[rec+0x4A]=61;memory[rec+4]=1;
+            std::memcpy(memory.at(0x139868+31*4),&xp31,4);
+            game.progression();require(memory[0x139568+31]==31);
+            flag_watched=rec+4;progress();require(flag_seen==0&&memory[rec+4]==1);flag_watched=0;
+            g=3200;std::memcpy(memory.at(rec+30*0xE0+0x6C),&g,4);memory[rec+30*0xE0+0x4A]=93;
+            level_up(31);const int next=memory[0x139568+31];require(next!=31);
+            memory[0x139568+31]=61;level_up(31);require(memory[0x139568+31]==61);
+            memory=kept;}
         // ...and its experience bar is red while its version has experience to reach, else blue.
         const int keep=memory[0x139568+22];memory[0x139568+22]=22;
         int32_t on=1;std::memcpy(memory.at(0x239BA0+22*0xE0),&on,4);
@@ -1127,6 +1160,45 @@ int main(int argc,char** argv){
         require(all.find(name(301)+" x2")!=std::string::npos);
         for(int id:many)require(all.find(name(id))!=std::string::npos);
         state["items"]=items;metadata=kept_metadata;memory=kept_memory;game.changed_save();game.step(state,status);quiet();
+    }
+    {   // With the game's message box: what was found, received and sent, in the items' colours.
+        const auto items=state["items"],scouts=state["scouts"];const std::string kept_metadata=metadata;const auto kept_memory=memory;
+        const uint32_t screen=0x1C00000;
+        std::memcpy(memory.data()+(pal_fixture?0x1A8DAC:ntsc2_fixture?0x1A8D04:0x1A8CFC),&screen,4);
+        box_at=screen+0x36F28+(pal_fixture||ntsc2_fixture?0x1D8C:0x1D6C);box_on=true;
+        const auto tick=[&](int n){for(int i=0;i<n;++i){box_left=std::max(0,box_left-2);std::memcpy(memory.data()+box_at+0x1B8,&box_left,4);game.step(state,status);std::memcpy(&box_left,memory.data()+box_at+0x1B8,4);}};
+        const auto flat=[&]{std::string t=box_text;for(char& c:t)if(c==1)c=' ';return t;};
+        const int three=pal_fixture?150:180;
+        tick(1);notice_text.clear();
+        const auto row=[&](int item,int location,int player,int flags,const char* who){
+            state["items"].push_back({{"item",item},{"location",location},{"player",player},{"flags",flags},{"player_name",who}});};
+        // The start's come without flags: the coordinates are progression, the weapon useful.
+        row(1,-2,0,0,"Archipelago");row(115,-2,0,0,"Archipelago");tick(1);
+        require(flat()=="Received \x0cHeli-Pack\x08, \x09Lancer\x08"&&box_left==three+three/3&&notice_text.empty());
+        // Another's, this player's own, the same twice: each its own message, after the one before it.
+        row(304,55,2,0,"Friend");row(301,31,1,2,"Tester");row(301,32,1,2,"Tester");tick(1);require(flat().rfind("Received \x0cHeli",0)==0);
+        tick(three+three/3-9);require(flat().rfind("Received \x0cHeli",0)==0);tick(18);require(flat()=="Received \x0a" "Bolt Pack\x08 from Friend"&&box_left>three-40);
+        tick(three+10);require(flat()=="Found \x09Platinum Bolt\x08 x2");tick(three+10);
+        // A message of the game's own is waited for, and one that takes the box early has ours again after it.
+        box_text="Skill point";box_left=100;tick(1);row(304,56,2,0,"Friend");tick(40);require(box_text=="Skill point");
+        tick(12);require(flat()=="Received \x0a" "Bolt Pack\x08 from Friend");
+        tick(10);std::strcpy(reinterpret_cast<char*>(memory.data()+box_at+0xA8),"Skill point");box_text="Skill point";box_left=120;
+        tick(50);require(box_text=="Skill point");tick(12);require(flat()=="Received \x0a" "Bolt Pack\x08 from Friend");tick(three+10);
+        // A level loaded over it: the same.
+        row(304,58,2,0,"Friend");tick(20);box_text.clear();box_left=0;tick(2);require(flat()=="Received \x0a" "Bolt Pack\x08 from Friend"&&box_left>0);tick(three+10);
+        // Long ones are broken into lines, the colour begun again on each.
+        row(304,57,2,1,"A friend with a rather long name");tick(1);
+        require(box_text=="Received \x0c" "Bolt Pack\x08 from A friend\x01with a rather long name");tick(three+10);
+        // A location with another player's item: "Sent", but not where the game's text has named it.
+        int open=-1,other=-1;for(int id:state["active_locations"].get<std::vector<int>>())if(!game.journal.checks.count(id)){other=open;open=id;}
+        require(open>=0&&other>=0);{
+            for(int id:{open,other})state["scouts"][std::to_string(id)]={{"item",77},{"location",id},{"player",2},{"flags",2},{"item_name","Hookshot"},{"player_name","Friend"}};
+            tick(1);box_text.clear();game.check(open);tick(10);require(box_text.empty());tick(25);
+            require(flat()=="Sent \x09Hookshot\x08 to Friend");tick(three+10);
+            box_text.clear();game.check(other);tick(5);game.got_text(other);tick(60);require(box_text.empty());
+        }
+        box_on=false;state["items"]=items;state["scouts"]=scouts;metadata=kept_metadata;memory=kept_memory;game.changed_save();game.step(state,status);
+        for(int i=0;i<4000&&!notice_text.empty();++i)game.step(state,status);
     }
     auto saved=metadata;
     state["items"].push_back({{"item",304}});game.step(state,status);require(bolts()==20000);
