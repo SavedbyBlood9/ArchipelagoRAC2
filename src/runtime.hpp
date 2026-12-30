@@ -177,6 +177,7 @@ private:
     std::vector<std::pair<std::string,int>> got_items_,got_shown_;
     void got_item(const std::string& name);
     void show_received(int phase);
+    void protopet_gives(const json& state);bool protopet_looked_=false;
     void connection_notice(const json& state);
     std::set<int> active_locations_;
     std::map<int,json> items_;

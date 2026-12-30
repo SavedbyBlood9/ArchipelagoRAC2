@@ -1279,6 +1279,33 @@ int main(int argc,char** argv){
             for(const auto& id:native["goals"][goal])if(!count_of(id)){require(!game.journal.goal);give(id);}
             require(game.journal.goal&&!game.journal.protopet);
         }
+        {   // An item only the Protopet holds: given once he is beaten, once, and kept in the save.
+            again({"Get all Weapons"});
+            const auto kept_scouts=state["scouts"],kept_active=state["active_locations"];
+            const int lost=[&]{for(const auto& id:native["goals"]["Get all Weapons"])if(!count_of(id))return id.get<int>();return 0;}();
+            require(lost>0);
+            json pool=json::array();
+            for(const char* all:{"Get all Weapons","Get all Gadgets"})for(const auto& id:native["goals"][all])if(id!=lost)pool.push_back(id);
+            for(int id=201;id<=220;++id)pool.push_back(id);
+            for(int k=0;k<20;++k)pool.push_back(301);
+            for(int k=0;k<10;++k)pool.push_back(302);
+            for(int id:{303,303,303,401,401})pool.push_back(id);
+            for(const auto& id:native["goals"]["Get all Weapons"])if(id!=lost&&!count_of(id))give(id);
+            for(std::size_t k=0;k<pool.size();++k){
+                const std::string at=std::to_string(1000+k);
+                state["scouts"][at]={{"item",pool[k]},{"location",1000+k},{"player",1}};}
+            json only=json::object(),active=json::array();
+            for(std::size_t k=0;k<pool.size();++k){only[std::to_string(1000+k)]=state["scouts"][std::to_string(1000+k)];active.push_back(1000+k);}
+            state["scouts"]=only;state["active_locations"]=active;state["solo"]=true;
+            game.step(state,status);require(!count_of(lost)&&game.journal.extra.empty()&&!game.journal.goal);
+            victory=true;game.step(state,status);victory=false;game.step(state,status);
+            require(game.journal.protopet&&game.journal.extra==std::vector<int>{lost}&&game.journal.goal);
+            int32_t weapon=0;for(const auto& row:native["items"])if(row["id"]==lost)weapon=row["game_value"];
+            require(memory[0x1A7AF8+weapon]==1);
+            const auto after=metadata;for(int k=0;k<5;++k)game.step(state,status);require(game.journal.extra.size()==1);
+            game.changed_save();game.step(state,status);require(game.journal.extra==std::vector<int>{lost}&&metadata==after);
+            state["scouts"]=kept_scouts;state["active_locations"]=kept_active;state.erase("solo");
+        }
         again({"Defeat the Mutated Protopet","Get all Platinum Bolts"});
         victory=true;game.step(state,status);require(game.journal.protopet&&!game.journal.goal);
         victory=false;game.changed_save();game.step(state,status);require(game.journal.protopet&&!game.journal.goal);

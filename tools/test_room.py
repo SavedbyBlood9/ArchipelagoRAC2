@@ -38,7 +38,7 @@ def play(args, name, options, folder):
     players.mkdir()
     (players / 'Tester.yaml').write_text(json.dumps({'name': 'Tester', 'game': GAME, GAME: options}), encoding='utf-8')
     made = subprocess.run([sys.executable, 'Generate.py', '--player_files_path', players, '--outputpath', folder,
-                           '--spoiler', '0'], cwd=args.archipelago, env=env, stdin=subprocess.DEVNULL,
+                           '--spoiler', '1'], cwd=args.archipelago, env=env, stdin=subprocess.DEVNULL,
                           capture_output=True, text=True, encoding='utf-8')
     zips = list(folder.glob('AP_*.zip'))
     if made.returncode or len(zips) != 1:
@@ -46,6 +46,7 @@ def play(args, name, options, folder):
     with zipfile.ZipFile(zips[0]) as archive:
         data = next(n for n in archive.namelist() if n.endswith('.archipelago'))
         archive.extract(data, folder)
+        spoiler = archive.read(next(n for n in archive.namelist() if n.endswith('_Spoiler.txt'))).decode('utf-8-sig')
     with socket.socket() as probe:
         probe.bind(('127.0.0.1', 0))
         port = probe.getsockname()[1]
@@ -89,11 +90,19 @@ def play(args, name, options, folder):
     native = Path(__file__).resolve().parents[1].joinpath('src/native_data.hpp').read_text(encoding='utf-8')
     wanted = json.loads(native[native.index('APDATA(') + 7:native.rindex(')APDATA')])['goals']
     got = [row['item'] for row in played['items']]
+    # The Protopet's own item, which the server never sends (session.hpp protopet_item): as the spoiler has it.
+    held = next((line.split('Mutated Protopet: ', 1)[1].strip() for line in spoiler.splitlines()
+                 if line.startswith('Yeedil: Defeat Mutated Protopet: ')), None)
+    names = {row['id']: row['name'] for row in json.loads(native[native.index('APDATA(') + 7:native.rindex(')APDATA')])['items']}
+    held = held if held in names.values() and held != 'Bolt Pack' else None
+    assert names.get(state['protopet_item']) == held, (name, held, state['protopet_item'])
+    if held:
+        got.append(state['protopet_item'])
     for goal in goals:
         assert set(wanted.get(goal, ())) <= set(got), (name, goal, 'cannot be met')
         assert goal != 'Get all Platinum Bolts' or got.count(301) >= 40, (name, goal, got.count(301))
     assert 'has completed their goal' in log, f'{name}: the room did not see the goal\n{log[-2000:]}'
-    return f"{name}: APRac2 {joined['options']['world_version']}, {count} locations, {start} starting items, goal reported"
+    return f"{name}: APRac2 {joined['options']['world_version']}, {count} locations, {start} starting items, the Protopet has {held}, goal reported"
 
 
 def main():

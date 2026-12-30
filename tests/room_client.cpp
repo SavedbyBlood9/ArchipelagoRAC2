@@ -6,6 +6,7 @@
 #include <iostream>
 #include <thread>
 #include "bridge.hpp"
+#include "session.hpp"
 
 using json = nlohmann::json;
 
@@ -34,6 +35,6 @@ int main(int argc, char** argv) {
     bridge.send(json{{"type", "goal"}, {"identity", joined["identity"]}});
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
     bridge.stop();
-    std::cout << json{{"joined", joined}, {"played", played}}.dump() << "\n";
+    std::cout << json{{"joined", joined}, {"played", played}, {"protopet_item", rac2ap::protopet_item(joined)}}.dump() << "\n";
     return 0;
 }

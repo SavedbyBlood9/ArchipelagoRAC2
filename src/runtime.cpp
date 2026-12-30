@@ -6,6 +6,7 @@
 #include <cstring>
 #include <stdexcept>
 #include "runtime.hpp"
+#include "session.hpp"
 #include "reward_models.h"
 #include "native_data.hpp"
 #include "disc.hpp"
@@ -266,7 +267,7 @@ void Runtime::install(){
     changed_save();
 }
 void Runtime::changed_save(){
-    got_items_.clear();
+    got_items_.clear();protopet_looked_=false;
     enabled_=false; error_=false; loads_=~0u; views_.clear();
     auto size=api_->save_data_get(mod_,nullptr,0);
     if(size>OPENRAC_SAVE_DATA_MAX){fault("Save metadata too large");return;}
@@ -318,7 +319,8 @@ void Runtime::play_query(openrac_play_query& query){
     }
 }
 
-int Runtime::count(int item)const{return static_cast<int>(std::count(journal.applied.begin(),journal.applied.end(),item));}
+int Runtime::count(int item)const{return static_cast<int>(std::count(journal.applied.begin(),journal.applied.end(),item)
+    +std::count(journal.extra.begin(),journal.extra.end(),item));}
 void Runtime::view(uint32_t addr,uint8_t shown,int location){views_.push_back({addr,read8(addr),shown,location});write8(addr,shown);}
 void Runtime::restore_views(std::size_t base){for(auto i=views_.size();i>base;--i)write8(views_[i-1].address,views_[i-1].real);views_.resize(base);}
 // Oozla's Dynamo pickup locks Ratchet (his state 0x6F) as it gives the item, then starts the scene that
@@ -1940,6 +1942,18 @@ void Runtime::receive(const json& state){
     std::vector<int> items;for(auto& row:state.at("items"))items.push_back(row.at("item"));
     journal.receive(items,[&](int id){give(id);},[&](const std::string&){checkpoint();});
 }
+// The item the seed has on the Mutated Protopet, which the server never sends (protopet_item), once he is
+// beaten: in this visit, or before in this save. Kept in the save, so it is given once.
+void Runtime::protopet_gives(const json& state){
+    if(protopet_looked_||!journal.protopet||!journal.extra.empty())return;
+    const int item=protopet_item(state);
+    if(item<0)return; // the locations are not scouted yet
+    protopet_looked_=true;
+    if(item==0)return;
+    give(item);journal.extra.push_back(item);checkpoint();
+    status("ArchipelagoRAC2: the Mutated Protopet's item, which the room does not send: "+items_.at(item)["name"].get<std::string>());
+    victory();
+}
 void Runtime::scan(){
     for(const auto& pair:std::vector<std::pair<const char*,const char*>>{{"PLAT_BOLT_OFFSET_TO_LOCATION_ID","platinum_bolt_table"},{"NANOTECH_OFFSET_TO_LOCATION_ID","nanotech_boost_table"}})
         for(auto& row:data_["check_maps"][pair.first])if(read8(address(pair.second)+row["game_value"].get<int>())){
@@ -2255,7 +2269,7 @@ void Runtime::step(const json& state,const openrac_play_status& st){
         if(state.at("identity")!=identity_)throw std::runtime_error("ArchipelagoRAC2 server identity changed during play");
         scouts_=state.value("scouts",json::object());
         if(st.loads!=loads_){loads_=st.loads;got_here_.clear();if(journal.visited.insert(level_).second)checkpoint();apply_options();}
-        if(st.phase==OPENRAC_PLAY_PLAYING||st.phase==OPENRAC_PLAY_MENU){receive(state);show_received(st.phase);scan();progression();deaths(state,st);vendor_refresh();map_unique();
+        if(st.phase==OPENRAC_PLAY_PLAYING||st.phase==OPENRAC_PLAY_MENU){receive(state);protopet_gives(state);show_received(st.phase);scan();progression();deaths(state,st);vendor_refresh();map_unique();
             // Original secondary inventory represents collected locations, never received ownership.
             for(const auto& item:item_locations_)write8(address("secondary_inventory")+item.first,journal.checks.count(item.second)?1:0);
             write8(address("clank_disabled"),0);write8(address("inventory")+4,1);

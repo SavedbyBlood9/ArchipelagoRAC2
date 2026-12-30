@@ -110,6 +110,38 @@ json validate_slot_data(const json& data) {
     return out;
 }
 
+int protopet_item(const json& state) {
+    const json goals = state.value("options", json::object()).value("victory_conditions", json::array());
+    if (!state.value("solo", false) || goals.empty() || std::find(goals.begin(), goals.end(), json(kVictory[0])) != goals.end())
+        return 0;
+    static const json data = json::parse(kNativeData);
+    std::map<int, int> left;
+    for (const char* all : {"Get all Weapons", "Get all Gadgets"})
+        for (const json& id : data.at("goals").at(all)) left[id.get<int>()] = 1;
+    for (const json& row : data.at("items"))
+        if (row.at("kind") == "CoordData") left[row.at("id").get<int>()] = 1;
+    left[301] = std::find(goals.begin(), goals.end(), json(kVictory[1])) != goals.end() ? 40 : 20;  // platinum bolts
+    left[302] = 10;                                                                                // nanotech boosts
+    left[303] = 3;                                                                                 // hypnomatic parts
+    left[401] = 2;                                                                                 // wrench upgrades
+    const json scouts = state.value("scouts", json::object());
+    for (const json& location : state.value("active_locations", json::array())) {
+        const auto scout = scouts.find(std::to_string(location.get<long long>()));
+        if (scout == scouts.end()) return -1;
+        --left[scout->value("item", 0)];
+    }
+    // The starting items, and any the room's host gave.
+    for (const json& row : state.value("items", json::array()))
+        if (row.value("location", 0LL) <= 0) --left[row.value("item", 0)];
+    int found = 0;
+    for (const auto& [id, count] : left) {
+        if (count <= 0) continue;
+        if (found || count > 1) return 0;  // not APRac2's usual pool: no guess
+        found = id;
+    }
+    return found;
+}
+
 Session::Session(std::string slot, std::string password, std::string uuid)
     : slot_(std::move(slot)), password_(std::move(password)), uuid_(std::move(uuid)) {
     const json data = json::parse(kNativeData);
@@ -166,6 +198,7 @@ json Session::snapshot() const {
                 {"checked", sorted(checked_)},
                 {"scouts", named_scouts()},
                 {"goal", goal_},
+                {"solo", solo_},
                 {"error", error_},
                 {"death_events", std::vector<json>(deaths_.begin() + first_death, deaths_.end())}};
 }
@@ -240,6 +273,7 @@ std::vector<json> Session::receive(const json& packet) {
                 if (value.is_object() && !key.empty() && std::all_of(key.begin(), key.end(), [](unsigned char c) { return std::isdigit(c) != 0; }))
                     slot_games_[std::stoll(key)] = text_of(value.value("game", json("")));
         slot_games_.emplace(slot, kGame);
+        solo_ = info.is_object() && info.size() == 1;
         connected_ = true;
         synced_ = refused_ = false;
         error_.clear();

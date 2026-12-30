@@ -21,6 +21,7 @@ public:
     bool goal = false; // every victory condition met
     bool initialized = false;
     std::vector<int> applied;
+    std::vector<int> extra; // items given that the server never sends (the Protopet's)
     std::set<int> visited;
     std::set<double> deaths;
 
@@ -34,6 +35,7 @@ public:
         checks = data.at("checks").get<std::set<int>>();
         order = data.value("order",std::vector<int>{});
         applied = data.at("applied").get<std::vector<int>>();
+        extra = data.value("extra",std::vector<int>{});
         visited = data.value("visited",std::set<int>{});
         deaths = data.value("deaths",std::set<double>{});
         goal = data.at("goal").get<bool>();
@@ -43,7 +45,7 @@ public:
     }
     std::string serialize() const {
         return json{{"format",1},{"identity",identity},{"cursor",cursor},
-                    {"checks",checks},{"order",order},{"applied",applied},{"protopet",protopet},{"goal",goal},{"visited",visited},{"deaths",deaths}}.dump();
+                    {"checks",checks},{"order",order},{"applied",applied},{"extra",extra},{"protopet",protopet},{"goal",goal},{"visited",visited},{"deaths",deaths}}.dump();
     }
     void bind(const json& current, bool fresh) {
         if (initialized) {
