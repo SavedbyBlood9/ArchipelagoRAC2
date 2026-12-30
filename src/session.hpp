@@ -35,6 +35,7 @@ public:
 private:
     std::vector<json> reject(std::string reason);
     json named_scouts() const;
+    json named_items() const;
 
     std::set<long long> item_ids_, location_ids_;
     std::string slot_, password_, uuid_;

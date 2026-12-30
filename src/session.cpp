@@ -186,6 +186,18 @@ json Session::named_scouts() const {
     return out;
 }
 
+// The items received, each with its sender's name.
+json Session::named_items() const {
+    json out = json::array();
+    for (json row : items_) {
+        const json player = row.value("player", json());
+        const auto name = is_int(player) ? player_names_.find(player.get<long long>()) : player_names_.end();
+        if (name != player_names_.end()) row["player_name"] = name->second;
+        out.push_back(std::move(row));
+    }
+    return out;
+}
+
 json Session::snapshot() const {
     const std::size_t first_death = deaths_.size() > 32 ? deaths_.size() - 32 : 0;
     return json{{"type", "state"},
@@ -194,7 +206,7 @@ json Session::snapshot() const {
                 {"identity", identity_},
                 {"options", options_},
                 {"active_locations", sorted(active_)},
-                {"items", items_},
+                {"items", named_items()},
                 {"checked", sorted(checked_)},
                 {"scouts", named_scouts()},
                 {"goal", goal_},

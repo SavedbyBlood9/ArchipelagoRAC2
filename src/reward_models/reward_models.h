@@ -495,6 +495,27 @@ static uint32_t rm_moves_alias(unsigned char* saved) {
     return 0;
 }
 
+/* An item id no row of the vendor's list has, whose weapon record no row uses either; -1 when none is
+ * left. `used` are the ids and records taken. */
+static int rm_spare_id(uint32_t subid, const unsigned char* used_id, const unsigned char* used_record) {
+    int id;
+
+    for (id = 1; id < 56; ++id) {
+        int record = rm.api->memory[subid + id];
+
+        /* The vendor draws these ids' rows in their own way. */
+        if (id == 12 || id == 14 || id == 17 || id == 18 || id == 53) {
+            continue;
+        }
+
+        if (!used_id[id] && record > 0 && !used_record[record]) {
+            return id;
+        }
+    }
+
+    return -1;
+}
+
 static void rm_draw(void) {
     uint32_t root = rm_addr(0x21F240u), table = rm_addr(0x239BA0u), subid = rm_addr(0x139568u);
     uint32_t addresses[64];
@@ -502,11 +523,27 @@ static void rm_draw(void) {
     int count = 0, n = rm_read(root + 0x740), i;
     unsigned char alias_saved[8];
     uint32_t alias = 0;
+    unsigned char used_id[56] = { 0 }, used_record[256] = { 0 };
+    struct {
+        uint32_t row, record;
+        int id;
+        unsigned char saved[0x40];
+    } spare[64];
+    int spares = 0;
 
     if (!rm.enabled || rm_read(rm_addr(0x1A8BB0u)) != 5 || rm_read(root + 0x50) != 0 || n < 0
         || n > 64) {
         rm.draw();
         return;
+    }
+
+    for (i = 0; i < n; ++i) {
+        int key = rm_read(root + 0x140 + i * 0x18);
+
+        if (key >= 0 && key < 56) {
+            used_id[key] = 1;
+            used_record[rm.api->memory[subid + key]] = 1;
+        }
     }
 
     for (i = 0; i < n; ++i) {
@@ -526,7 +563,43 @@ static void rm_draw(void) {
         {
             uint32_t record = table + rm.api->memory[subid + key] * 0xE0u + 0x3c;
             uint16_t icon = (uint16_t)rm_items[item].icon;
-            int k, duplicate = 0;
+            int k, duplicate = 0, shared = 0, other;
+
+            /* The draw reads a row's icon from its weapon's record, which the weapon's ammo row reads
+             * too: with that row in the list, this one is drawn as an item the list does not have. */
+            for (k = 0; k < n && !shared; ++k) {
+                int id = rm_read(root + 0x140 + k * 0x18);
+
+                shared = k != i && id >= 0 && id < 56
+                    && rm.api->memory[subid + id] == rm.api->memory[subid + key];
+            }
+
+            other = shared ? rm_spare_id(subid, used_id, used_record) : -1;
+
+            if (other >= 0) {
+                uint32_t from = record - 0x3c;
+                uint32_t to = table + rm.api->memory[subid + other] * 0xE0u;
+
+                if (rm_fits(from, 0x40) && rm_fits(to, 0x40)) {
+                    unsigned char* color = rm.api->memory + to + 4;
+
+                    used_id[other] = 1;
+                    used_record[rm.api->memory[subid + other]] = 1;
+                    spare[spares].row = at;
+                    spare[spares].id = key;
+                    spare[spares].record = to;
+                    memcpy(spare[spares++].saved, rm.api->memory + to, 0x40);
+                    memcpy(rm.api->memory + to, rm.api->memory + from, 0x40);
+                    memcpy(rm.api->memory + to + 0x3c, &icon, 2);
+
+                    if (*color == 1 && (key == 12 || key == 14 || key == 17 || key == 18 || key == 53)) {
+                        *color = 2;
+                    }
+
+                    rm_write(at, other);
+                    continue;
+                }
+            }
 
             for (k = 0; k < count; ++k) {
                 if (addresses[k] == record) {
@@ -544,6 +617,11 @@ static void rm_draw(void) {
 
     alias = rm_moves_alias(alias_saved);
     rm.draw();
+
+    for (i = spares; i-- > 0;) {
+        rm_write(spare[i].row, spare[i].id);
+        memcpy(rm.api->memory + spare[i].record, spare[i].saved, 0x40);
+    }
 
     for (i = 0; i < count; ++i) {
         memcpy(rm.api->memory + addresses[i], &original[i], 2);
