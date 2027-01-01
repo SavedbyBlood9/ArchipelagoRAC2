@@ -190,8 +190,13 @@ int go(openrac_mod*,int level){travel=level;return 0;}
 // Joba's Infiltrator lock (class 0xB29) in this slot while lock_listed; its state is its byte at +0x20.
 constexpr uint32_t kLockSlot=12;
 static bool lock_listed=false;
+bool taxis_listed=false; // Maktar's arena taxi (slot 5) and the level's other (slot 6) at 0x600000
 bool puzzles_listed=false; // an Electrolyzer board (slot 5) and an Infiltrator ball (slot 6) at 0x600000
 int mobys(openrac_moby* out,int){
+    if(taxis_listed){
+        for(int k=0;k<2;++k){out[k]=openrac_moby{};out[k].size=sizeof out[k];out[k].slot=5+k;out[k].key=5+k;
+            out[k].oclass=3215;out[k].state=memory[0x600000+(5+k)*0x100+0x20];}
+        return 2;}
     if(puzzles_listed){
         const int classes[2]={2198,2856};
         for(int k=0;k<2;++k){out[k]=openrac_moby{};out[k].size=sizeof out[k];out[k].slot=5+k;out[k].key=5+k;
@@ -226,8 +231,9 @@ int word(uint32_t addr){int32_t v;std::memcpy(&v,memory.at(addr),4);return v;}
 int half(uint32_t addr){uint16_t v;std::memcpy(&v,memory.at(addr),2);return v;}
 int bolts(){int32_t n;std::memcpy(&n,memory.at(0x1A79F8),4);return n;}
 static float hero_at[3]={0,0,0}; // hero_pose's position
+static int hero_health=15;
 static int hero_state=0;          // and state (63 to 95: Clank)
-int hero(openrac_pose* out){for(int k=0;k<3;++k)out->position[k]=hero_at[k];out->health=15;out->state=hero_state;return OPENRAC_HOOK_OK;}
+int hero(openrac_pose* out){for(int k=0;k<3;++k)out->position[k]=hero_at[k];out->health=hero_health;out->state=hero_state;return OPENRAC_HOOK_OK;}
 #ifdef OPENRAC_UI_LIST
 // The Item Log's page (OpenRAC 1.43): its callback, flags and Specials label, and its rows as set.
 static openrac_ui_fn log_fn=nullptr;static uint32_t log_flags=0;static std::string log_label;
@@ -335,7 +341,7 @@ int main(int argc,char** argv){
                   {"free_challenge_selection",1},{"glitch_logic_difficulty",3},{"extra_arena_challenge_locations",1},
                   {"randomize_megacorp_vendor",1},{"randomize_gadgetron_vendor",1},
                   {"victory_conditions",{"Defeat the Mutated Protopet"}}};
-    const json active_locations={10,11,12,13,14,20,21,22,120,130,32,33,31,40,41,50,51,54,55,61,70,86,90,91,110,111,121,141,143,172,180,181,182,191,300,301,261,212};
+    const json active_locations={10,11,12,13,14,20,21,22,120,130,32,33,31,40,41,50,51,54,55,61,70,86,90,91,101,110,111,121,141,143,151,172,180,181,182,191,300,301,261,212};
     const bool default_options=argc>2&&std::string(argv[2])=="--default-options";
     if(default_options){options["free_challenge_selection"]=0;options["no_revisit_reward_change"]=0;}
     game.arena_rewards_full=game.challenge_bolts=!default_options;
@@ -639,6 +645,23 @@ int main(int argc,char** argv){
             at(6,loads++);require(raw[inventory+c.second]==1);            // leaving mid-hide gives it back
             raw[inventory+c.second]=kept;
         }
+        // A death on Maktar with a bridge unsolved: hidden until 30 ticks after he is back. Not with
+        // both solved, nor on Joba.
+        const uint32_t nibbles=rac2ap::disc_address(disc_version,0x19B4A8u)+(2<<10),first=nibbles+20,second=nibbles+296;
+        const uint8_t kept_first=raw[first],kept_second=raw[second];
+        for(int c=0;c<4;++c){
+            const int level=c==3?11:2,item=c==3?51:38;const uint32_t landing=loads++;const uint8_t kept=raw[inventory+item];
+            const auto at=[&]{s.level=level;s.loads=landing;game.landing_hide(s);};
+            raw[first]=c==2?0x01:0;raw[second]=c==2?0x10:0;raw[inventory+item]=1;
+            for(int t=0;t<40;++t)at();
+            require(raw[inventory+item]==1);
+            hero_state=c==1?0x74:0;hero_health=c==1?15:0; // a fall keeps his health
+            for(int t=0;t<50;++t){at();require(raw[inventory+item]==(c>=2));}
+            hero_state=0;hero_health=15;at();require(raw[inventory+item]==(c>=2));
+            for(int t=1;t<30;++t)at();
+            require(raw[inventory+item]==1);raw[inventory+item]=kept;
+        }
+        raw[first]=kept_first;raw[second]=kept_second;
         // Barlow's spot by the inventor and Oozla's by the Tractor Beam's seller: with the item owned its
         // story byte (0x1395CA, 0x139653) set, so the hero lands by his ship; not owned, the game's. The
         // item not hidden.
@@ -904,6 +927,19 @@ int main(int argc,char** argv){
                 }
                 status.loads=2;game.step(state,status);require(text_at(text(0x129F))=="You got the \x0cItem5\x08!"); // another load
                 status.loads=1;game.step(state,status);
+                // A spaceship race's platinum bolt (Feltzin, Hrugis Cloud, Gorn), which the ship takes: another class of
+                // moby, the hero nowhere by it. Each level has one.
+                int space_bolts=0;
+                for(const auto& race:{std::pair<int,int>{5,51},{10,101},{15,151}}){
+                    if(game.journal.checks.count(race.second))continue;
+                    const std::string id=std::to_string(race.second);
+                    const json kept=state["scouts"].contains(id)?state["scouts"][id]:json();
+                    state["scouts"][id]={{"item",77},{"location",race.second},{"player",2},{"item_name","Hookshot"},{"player_name","Friend"}};
+                    status.level=race.first;game.step(state,status);
+                    require(text_at(text(0x124B))=="You got \x0aHookshot\x08 (Friend)!");++space_bolts;
+                    if(kept.is_null())state["scouts"].erase(id);else state["scouts"][id]=kept;
+                }
+                require(space_bolts==3);
                 // "You got a Platinum Bolt!" (0x124B) asked as the bolt is picked up, before the game turns
                 // its record on: the item of the platinum bolt moby the hero touches (its vars' first word
                 // its record: Oozla's location 14, game value 5, index 1), not the other bolt's far off;
@@ -1245,6 +1281,25 @@ int main(int argc,char** argv){
      require(memory[board+0x20]==8&&memory[board+0x94]==6&&memory[ball+0x20]==5&&memory[ball+0x94]==2);
      game.item_puzzles_on=false;puzzles_listed=false;status.phase=phase;
      std::memset(memory.at(board),0,0x200);std::memcpy(memory.at(table),keep,4);}
+    // Maktar's taxi to the arena: with a bridge's puzzle unsolved it has no mission (-1), with both
+    // solved its own (1); still hidden (state 4), the level's other taxi and another level left be.
+    {const uint32_t table=relocate(disc_version=="ntsc2"?0x1B1ADCu:0x1B1B5Cu),first=0x600000,taxi=first+5*0x100,other=first+6*0x100;
+     const uint32_t vars=first+7*0x100,other_vars=first+8*0x100,nibbles=0x19B4A8u+(2<<10),one=nibbles+20,two=nibbles+296;
+     uint8_t keep[4];std::memcpy(keep,memory.at(table),4);const uint8_t kept_one=memory[one],kept_two=memory[two];
+     const auto put=[&](uint32_t a,uint32_t v){std::memcpy(memory.at(a),&v,4);};
+     const int16_t taxi_class=3215,uid=642,other_uid=1;put(table,first);
+     std::memcpy(memory.at(taxi+0xAA),&taxi_class,2);std::memcpy(memory.at(other+0xAA),&taxi_class,2);
+     std::memcpy(memory.at(taxi+0xB2),&uid,2);std::memcpy(memory.at(other+0xB2),&other_uid,2);
+     put(taxi+0x68,vars);put(other+0x68,other_vars);put(vars+0x78,1);put(other_vars+0x78,7);
+     memory[taxi+0x20]=4;memory[other+0x20]=1;memory[one]=memory[two]=0;taxis_listed=true;
+     const int level=status.level;status.level=2;
+     game.step(state,status);require(word(vars+0x78)==1); // hidden: the arena not seen yet
+     memory[taxi+0x20]=1;status.level=3;game.step(state,status);require(word(vars+0x78)==1);
+     status.level=2;game.step(state,status);require(word(vars+0x78)==-1);
+     memory[one]=0x01;memory[two]=0x01;game.step(state,status);require(word(vars+0x78)==-1); // the second's count is the high half
+     memory[two]=0x11;game.step(state,status);require(word(vars+0x78)==1&&word(other_vars+0x78)==7);
+     memory[one]=kept_one;memory[two]=kept_two;taxis_listed=false;status.level=level;
+     std::memset(memory.at(taxi),0,0x400);std::memcpy(memory.at(table),keep,4);game.step(state,status);}
     // Skip Clank sections: Clank on Endako, then Aranos Prison's two, goes to each section's end;
     // off, Ratchet, a scene or Endako's done, he stays.
     {const int level=status.level;const uint32_t pos=relocate(0x189EA0u);

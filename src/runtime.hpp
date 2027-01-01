@@ -155,6 +155,10 @@ private:
     // Joba's Infiltrator locks, open (the level's moby array as a giver's update in this load had it).
     void joba_locks(const openrac_play_status& st);
     void item_puzzles(const openrac_play_status& st);
+    // Maktar's taxi to the arena, kept until both bridges' Electrolyzer puzzles are solved.
+    bool maktar_bridges_solved();
+    void maktar_taxi(const openrac_play_status& st);
+    bool hero_dying();
     void clank_skip(const openrac_play_status& st);
     int clank_skip_ticks_=0,clank_skip_level_=-1;
     void endako_apartment(const openrac_play_status& st);
