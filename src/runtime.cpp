@@ -1411,6 +1411,52 @@ void Runtime::item_puzzles(const openrac_play_status& st){
         status(board?"ArchipelagoRAC2: an Electrolyzer puzzle started: won":"ArchipelagoRAC2: an Infiltrator puzzle started: won");
     }
 }
+// Maktar's two bridges: each one's Electrolyzer board (spawn ids 40 and 593) solved, by its count in
+// the nibble table (its spawn id / 2 + the map << 10; an odd one the high half).
+bool Runtime::maktar_bridges_solved(){
+    for(const int uid:{40,593}){
+        const uint8_t count=api_->memory[memory_address(address("enemy_kill_count_table"))+(uid>>1)+(2<<10)];
+        if(!(((uid&1)?count>>4:count)&7))return false;
+    }
+    return true;
+}
+// Maktar's taxi from the ship to the arena (class 3215, spawn id 642). The game hides it until the
+// arena is reached (state 4) and removes it once mission 1 (its vars' +0x78) is done and the
+// Electrolyzer is owned, as the arena gives it there, for the bridges. Received from another location,
+// that took the taxi with the bridges still down. So with a bridge's puzzle unsolved the taxi that
+// came has no mission (-1, as the level's other taxi), and stays; both solved, it has its own again.
+void Runtime::maktar_taxi(const openrac_play_status& st){
+    static openrac_moby mobys[2048];
+    if(!enabled_||st.level!=2||!api_->moby_list)return;
+    const std::string v=api_->version?api_->version:"ntsc";
+    constexpr uint32_t kRam=0x2000000;
+    const uint32_t table=api_->relocate_data(v=="ntsc2"?0x1B1ADCu:0x1B1B5Cu);
+    if(table==0||table>kRam-4)return;
+    uint32_t base;std::memcpy(&base,api_->memory+table,4);
+    if(base==0||base>=kRam)return;
+    const int n=std::min(api_->moby_list(mobys,2048),2048);
+    for(int k=0;k<n;++k){
+        if(mobys[k].oclass!=3215||mobys[k].state!=1||(mobys[k].flags&OPENRAC_MOBY_DEAD)||mobys[k].slot<0)continue;
+        const uint32_t at=base+static_cast<uint32_t>(mobys[k].slot)*0x100;
+        if(at>kRam-0x100)continue;
+        int16_t oclass,uid;uint32_t vars;
+        std::memcpy(&oclass,api_->memory+at+0xAA,2);std::memcpy(&uid,api_->memory+at+0xB2,2);std::memcpy(&vars,api_->memory+at+0x68,4);
+        if(oclass!=3215||uid!=642||vars==0||vars>kRam-0x100)continue;
+        const int32_t mission=maktar_bridges_solved()?1:-1;
+        int32_t now;std::memcpy(&now,api_->memory+vars+0x78,4);
+        if(now==mission)continue;
+        std::memcpy(api_->memory+vars+0x78,&mission,4);
+        status(mission<0?"ArchipelagoRAC2: Maktar's arena taxi stays until the bridges are solved":"ArchipelagoRAC2: Maktar's bridges solved: the arena taxi is the game's");
+    }
+}
+// The hero on his way to come back: no health, or a state of a death that leaves him it (drowning,
+// falls, sinking, burning, freezing, electricity).
+bool Runtime::hero_dying(){
+    openrac_pose pose{};pose.size=sizeof pose;
+    if(!api_->hero_pose||api_->hero_pose(&pose)!=OPENRAC_HOOK_OK)return false;
+    for(const int state:{0x67,0x74,0x78,0x79,0x7A,0x7C,0x7D,0x7F})if(pose.state==state)return true;
+    return pose.health<=0;
+}
 // The Ship Shack buttons: pad 1's report, while a level other than the Ship Shack plays (as the last
 // step saw it); the travel is asked in the next step.
 void Runtime::shack_pad(uint8_t* report,int size){
@@ -2245,7 +2291,9 @@ void Runtime::platinum_quick(int level){
 // first update) puts him at the Canyon Glide's start with the Glider owned, its spot not done (in the
 // game the Underground Mines' Glider leaves him there). Received from another location, the item took
 // the player from his ship at every landing. So while the level loads, and for 30 ticks of play after,
-// the item shows not owned; then it is the player's again.
+// the item shows not owned; then it is the player's again. On Maktar, with a bridge's puzzle unsolved,
+// also while he dies: the level starts again in place as he comes back, with no tick of the mod's
+// before its mobys' first updates, which took him to the bridges and the arena's taxi away.
 void Runtime::landing_hide(const openrac_play_status& st){
     const int from=landing_from_;landing_from_=st.level;
     // Two spots put the hero there at the level's start when an item given there is owned and the
@@ -2261,11 +2309,13 @@ void Runtime::landing_hide(const openrac_play_status& st){
         if(landing_real_>read8(byte))write8(byte,landing_real_);};
     if(!enabled_||item<0){release();return;}
     if(landing_hidden_&&landing_item_!=item)release();
-    if(!landing_hidden_&&(from!=st.level||st.loads!=landing_loads_)){
+    const bool dying=item==38&&!maktar_bridges_solved()&&hero_dying();
+    if(dying)landing_ticks_=0;
+    if(!landing_hidden_&&(dying||from!=st.level||st.loads!=landing_loads_)){
         const uint32_t byte=address("inventory")+item;
         landing_item_=item;landing_real_=read8(byte);landing_ticks_=0;
         if(landing_real_){landing_hidden_=true;write8(byte,0);
-            status(std::string("ArchipelagoRAC2: ")+(item==38?"Maktar's landing: the Electrolyzer":item==51?"Joba's landing: the Infiltrator":"Tabora's landing: the Glider")+" hidden from the level's start");}
+            status(std::string("ArchipelagoRAC2: ")+(item==38?"Maktar's landing: the Electrolyzer":item==51?"Joba's landing: the Infiltrator":"Tabora's landing: the Glider")+" hidden as the level starts");}
     }
     landing_loads_=st.loads;
     if(landing_hidden_&&st.phase==OPENRAC_PLAY_PLAYING&&++landing_ticks_>=30)release();
@@ -2452,7 +2502,7 @@ void Runtime::step(const json& state,const openrac_play_status& st){
             for(int i=0;i<8;++i){int32_t slot=read32(address("quickselect")+i*4);
                 if((slot==30&&!count(115))||(slot==42&&!count(120)))write32(address("quickselect")+i*4,0);}
         }
-        joba_locks(st);item_puzzles(st);clank_skip(st);endako_apartment(st);endako_clank_end(st);thief_trip(st);raritanium_tick(st);crystal_sale(st);
+        joba_locks(st);item_puzzles(st);maktar_taxi(st);clank_skip(st);endako_apartment(st);endako_clank_end(st);thief_trip(st);raritanium_tick(st);crystal_sale(st);
         if(shack_pending_){shack_pending_=false;if(st.phase==OPENRAC_PLAY_PLAYING&&st.level!=24)api_->play_travel(mod_,24);}
         if(frames_%120==0)publish();
     }catch(const std::exception& e){fault(e.what());throw;}
