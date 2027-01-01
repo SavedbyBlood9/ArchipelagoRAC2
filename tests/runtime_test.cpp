@@ -335,7 +335,7 @@ int main(int argc,char** argv){
                   {"free_challenge_selection",1},{"glitch_logic_difficulty",3},{"extra_arena_challenge_locations",1},
                   {"randomize_megacorp_vendor",1},{"randomize_gadgetron_vendor",1},
                   {"victory_conditions",{"Defeat the Mutated Protopet"}}};
-    const json active_locations={10,11,12,13,14,20,21,22,120,130,32,33,31,40,41,50,51,54,55,61,70,86,90,91,110,111,121,141,143,172,180,181,182,191,300,301,261,212};
+    const json active_locations={10,11,12,13,14,20,21,22,120,130,32,33,31,40,41,50,51,54,55,61,70,86,90,91,101,110,111,121,141,143,151,172,180,181,182,191,300,301,261,212};
     const bool default_options=argc>2&&std::string(argv[2])=="--default-options";
     if(default_options){options["free_challenge_selection"]=0;options["no_revisit_reward_change"]=0;}
     game.arena_rewards_full=game.challenge_bolts=!default_options;
@@ -904,6 +904,19 @@ int main(int argc,char** argv){
                 }
                 status.loads=2;game.step(state,status);require(text_at(text(0x129F))=="You got the \x0cItem5\x08!"); // another load
                 status.loads=1;game.step(state,status);
+                // A spaceship race's platinum bolt (Feltzin, Hrugis Cloud, Gorn), which the ship takes: another class of
+                // moby, the hero nowhere by it. Each level has one.
+                int space_bolts=0;
+                for(const auto& race:{std::pair<int,int>{5,51},{10,101},{15,151}}){
+                    if(game.journal.checks.count(race.second))continue;
+                    const std::string id=std::to_string(race.second);
+                    const json kept=state["scouts"].contains(id)?state["scouts"][id]:json();
+                    state["scouts"][id]={{"item",77},{"location",race.second},{"player",2},{"item_name","Hookshot"},{"player_name","Friend"}};
+                    status.level=race.first;game.step(state,status);
+                    require(text_at(text(0x124B))=="You got \x0aHookshot\x08 (Friend)!");++space_bolts;
+                    if(kept.is_null())state["scouts"].erase(id);else state["scouts"][id]=kept;
+                }
+                require(space_bolts==3);
                 // "You got a Platinum Bolt!" (0x124B) asked as the bolt is picked up, before the game turns
                 // its record on: the item of the platinum bolt moby the hero touches (its vars' first word
                 // its record: Oozla's location 14, game value 5, index 1), not the other bolt's far off;

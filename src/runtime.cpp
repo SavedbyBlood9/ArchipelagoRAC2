@@ -2337,18 +2337,24 @@ int Runtime::got_location(const char* text){
         return -1;};
     // A platinum bolt's "You got" comes (and is copied into the game's message box) just before the
     // game turns the bolt's record on (platinum_bolt_update): the live platinum bolt (class 0x46E)
-    // nearest the hero, its record its vars' first word (of this level's four).
+    // nearest the hero, its record its vars' first word (of this level's four). In a spaceship race
+    // (Feltzin, Hrugis Cloud, Gorn) the ship takes it, a moby of another class with the hero nowhere by
+    // it, and the level has the one: that.
     auto touched=[&]()->int{
+        const bool space=level_==5||level_==10||level_==15;
         const std::string v=api_->version?api_->version:"ntsc";
         constexpr uint32_t kRam=0x2000000,kSize=0x100;
         openrac_pose pose{};pose.size=sizeof pose;
-        if(!api_->hero_pose||api_->hero_pose(&pose)!=OPENRAC_HOOK_OK)return -1;
-        const uint32_t table=api_->relocate_data(v=="ntsc2"?0x1B1ADCu:0x1B1B5Cu);
         auto u32=[&](uint32_t a){uint32_t x;std::memcpy(&x,api_->memory+a,4);return x;};
-        if(table==0||table>kRam-12)return -1;
-        const uint32_t first=u32(table),end=u32(table+8);
-        if(first==0||first>kRam-kSize||end<=first||end>kRam||(end-first)%kSize)return -1;
-        float best=4.0f*4.0f;int key=-1;
+        uint32_t first=0,end=0;
+        if(!space){
+            if(!api_->hero_pose||api_->hero_pose(&pose)!=OPENRAC_HOOK_OK)return -1;
+            const uint32_t table=api_->relocate_data(v=="ntsc2"?0x1B1ADCu:0x1B1B5Cu);
+            if(table==0||table>kRam-12)return -1;
+            first=u32(table);end=u32(table+8);
+            if(first==0||first>kRam-kSize||end<=first||end>kRam||(end-first)%kSize)return -1;
+        }
+        float best=4.0f*4.0f;int key=space?level_*4:-1;
         for(uint32_t m=first;m<end;m+=kSize){
             int16_t c;std::memcpy(&c,api_->memory+m+0xAA,2);
             if(c!=0x46E||api_->memory[m+0x20]>=0x7F)continue;
